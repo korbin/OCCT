@@ -1892,7 +1892,7 @@ bool PLib::HermiteInterpolate(const int                         Dimension,
                               const NCollection_Array2<double>& LastConstr,
                               NCollection_Array1<double>&       Coefficients)
 {
-  double Pattern[3][6];
+  double Pattern[4][8];
 
   // portage HP : il faut les initialiser 1 par 1
 
@@ -1902,18 +1902,32 @@ bool PLib::HermiteInterpolate(const int                         Dimension,
   Pattern[0][3] = 1;
   Pattern[0][4] = 1;
   Pattern[0][5] = 1;
+  Pattern[0][6] = 1;
+  Pattern[0][7] = 1;
   Pattern[1][0] = 0;
   Pattern[1][1] = 1;
   Pattern[1][2] = 2;
   Pattern[1][3] = 3;
   Pattern[1][4] = 4;
   Pattern[1][5] = 5;
+  Pattern[1][6] = 6;
+  Pattern[1][7] = 7;
   Pattern[2][0] = 0;
   Pattern[2][1] = 0;
   Pattern[2][2] = 2;
   Pattern[2][3] = 6;
   Pattern[2][4] = 12;
   Pattern[2][5] = 20;
+  Pattern[2][6] = 30;
+  Pattern[2][7] = 42;
+  Pattern[3][0] = 0;
+  Pattern[3][1] = 0;
+  Pattern[3][2] = 0;
+  Pattern[3][3] = 6;
+  Pattern[3][4] = 24;
+  Pattern[3][5] = 60;
+  Pattern[3][6] = 120;
+  Pattern[3][7] = 210;
 
   math_Matrix A(0, FirstOrder + LastOrder + 1, 0, FirstOrder + LastOrder + 1);
   //  The initialisation of the matrix A

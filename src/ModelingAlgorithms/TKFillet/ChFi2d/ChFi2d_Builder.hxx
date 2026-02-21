@@ -21,6 +21,7 @@
 #include <Standard_DefineAlloc.hxx>
 
 #include <ChFi2d_ConstructionError.hxx>
+#include <GeomAbs_Shape.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <NCollection_Sequence.hxx>
@@ -52,6 +53,12 @@ public:
   Standard_EXPORT void Init(const TopoDS_Face& F);
 
   Standard_EXPORT void Init(const TopoDS_Face& RefFace, const TopoDS_Face& ModFace);
+
+  //! Sets the continuity of fillet edges.
+  //! Default is GeomAbs_C1 (circular arc).
+  //! C2 and C3 produce B-spline fillets matching curvature
+  //! (and its derivative for C3) at the junction points.
+  Standard_EXPORT void SetContinuity(const GeomAbs_Shape theContinuity);
 
   //! Add a fillet of radius <Radius> on the wire
   //! between the two edges connected to the vertex <V>.
@@ -273,6 +280,7 @@ private:
   Standard_EXPORT bool IsAChamfer(const TopoDS_Edge& E) const;
 
   ChFi2d_ConstructionError                                                 status;
+  GeomAbs_Shape                                                            myContinuity = GeomAbs_C1;
   TopoDS_Face                                                              refFace;
   TopoDS_Face                                                              newFace;
   NCollection_Sequence<TopoDS_Shape>                                       fillets;

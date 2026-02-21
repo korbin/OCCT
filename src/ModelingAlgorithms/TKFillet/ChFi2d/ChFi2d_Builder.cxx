@@ -23,6 +23,7 @@
 #include <ChFi2d.hxx>
 #include <ChFi2d_Builder.hxx>
 #include <ElCLib.hxx>
+#include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Circle.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom2d_Line.hxx>
@@ -30,6 +31,7 @@
 #include <Geom2dGcc_Circ2d2TanRad.hxx>
 #include <Geom2dGcc_QualifiedCurve.hxx>
 #include <Geom2dInt_GInter.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Line.hxx>
@@ -39,6 +41,9 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
+#include <NCollection_Array1.hxx>
+#include <NCollection_Array2.hxx>
+#include <PLib.hxx>
 #include <Precision.hxx>
 #include <TopAbs_Orientation.hxx>
 #include <TopExp.hxx>
@@ -90,6 +95,13 @@ ChFi2d_Builder::ChFi2d_Builder(const TopoDS_Face& F)
   else
     status = ChFi2d_NotPlanar;
 } // ChFi2d_Builder
+
+//=================================================================================================
+
+void ChFi2d_Builder::SetContinuity(const GeomAbs_Shape theContinuity)
+{
+  myContinuity = theContinuity;
+}
 
 //=================================================================================================
 
@@ -182,6 +194,11 @@ void ChFi2d_Builder::Init(const TopoDS_Face& RefFace, const TopoDS_Face& ModFace
       else if (curve->IsKind(STANDARD_TYPE(Geom_Line)))
       {
         chamfers.Append(currentEdge);
+      }
+      else if (curve->IsKind(STANDARD_TYPE(Geom_BSplineCurve)))
+      {
+        // B-spline fillet (from C2/C3 continuity)
+        fillets.Append(currentEdge);
       }
       else
       {
@@ -1047,8 +1064,10 @@ TopoDS_Edge ChFi2d_Builder::BuildFilletEdge(const TopoDS_Vertex& V,
     }
 
     //=======================================================================
-    //   Update tops of the fillet.                                  +
+    //   Construct fillet edge (B-spline for C2/C3, circular arc for C1)
     //=======================================================================
+
+    // Compute edge tangent vec1 and Sense flag (shared by both branches)
     gp_Pnt   Pntbid;
     gp_Pnt2d sommet;
     Pntbid = BRep_Tool::Pnt(V);
@@ -1078,7 +1097,7 @@ TopoDS_Edge ChFi2d_Builder::BuildFilletEdge(const TopoDS_Vertex& V,
       double                     par = ElCLib::Parameter(cir2d, Ptg1);
       gp_Pnt2d                   Pd;
       ElCLib::D1(par, cir2d, Pd, vec1);
-    } // if (C1->DynamicType() ...
+    }
     else if (basisC1->DynamicType() == STANDARD_TYPE(Geom2d_Line))
     {
       occ::handle<Geom2d_Line> CC1 = occ::down_cast<Geom2d_Line>(basisC1);
@@ -1087,13 +1106,213 @@ TopoDS_Edge ChFi2d_Builder::BuildFilletEdge(const TopoDS_Vertex& V,
       vec1                         = gp_Vec2d(sommet.X() - somBid.X(), sommet.Y() - somBid.Y());
       gp_Pnt2d Pd;
       ElCLib::D1(par, lin2d, Pd, vec1);
-    } // else if ...
+    }
 
     if (OE1 == TopAbs_REVERSED)
     {
       vec1.Reverse();
-    } // if (OE1 ...
+    }
     bool Sense = (vec1 * vec) > 0.;
+
+    if (myContinuity >= GeomAbs_C2)
+    {
+      // B-spline fillet matching curvature (C2) or curvature derivative (C3)
+      int hermiteOrder = (myContinuity >= GeomAbs_C3) ? 3 : 2;
+
+      // Determine the arc direction from the O1/OE1 orientation logic
+      // and the Sense flag, mirroring the circular arc case.
+      // In the circular arc case, the "initial" construction is:
+      //   Sense=true,  sameOri  => arc U1->Vv1, vertices NewExtr1->NewExtr2
+      //   Sense=true,  diffOri  => arc Vv1->U1, vertices NewExtr2->NewExtr1
+      //   Sense=false, sameOri  => arc Vv1->U1, vertices NewExtr2->NewExtr1
+      //   Sense=false, diffOri  => arc U1->Vv1, vertices NewExtr1->NewExtr2
+      bool sameOri = (O1 == TopAbs_FORWARD && OE1 == TopAbs_FORWARD)
+                     || (O1 == TopAbs_REVERSED && OE1 == TopAbs_REVERSED);
+      // arcForward: the B-spline should go from Ptg1 to Ptg2
+      bool arcForward = (Sense == sameOri);
+
+      // Arc length of reference circular fillet
+      double arcAngle;
+      if (arcForward)
+      {
+        // arc from U1 to Vv1 in positive direction
+        arcAngle = Vv1 - U1;
+        if (arcAngle < 0.0)
+          arcAngle += 2.0 * M_PI;
+      }
+      else
+      {
+        // arc from Vv1 to U1 in positive direction
+        arcAngle = U1 - Vv1;
+        if (arcAngle < 0.0)
+          arcAngle += 2.0 * M_PI;
+      }
+      double arcLen = Radius * arcAngle;
+
+      // Tangent directions from the fillet circle at tangency points
+      gp_Pnt2d Pd1, Pd2;
+      gp_Vec2d cirTan1, cirTan2;
+      ElCLib::D1(U1, cir, Pd1, cirTan1);
+      ElCLib::D1(Vv1, cir, Pd2, cirTan2);
+
+      // Set up tangent directions for the B-spline endpoints.
+      // If arcForward: B-spline goes Ptg1->Ptg2, tangent at start = cirTan1
+      // If !arcForward: B-spline goes Ptg2->Ptg1, tangent at start = -cirTan2
+      gp_Vec2d T1dir, T2dir;
+      gp_Pnt2d startPt, endPt;
+      TopoDS_Vertex startVtx, endVtx;
+      if (arcForward)
+      {
+        T1dir    = cirTan1;
+        T2dir    = cirTan2;
+        startPt  = Ptg1;
+        endPt    = Ptg2;
+        startVtx = NewExtr1;
+        endVtx   = NewExtr2;
+      }
+      else
+      {
+        T1dir    = gp_Vec2d(-cirTan2.X(), -cirTan2.Y());
+        T2dir    = gp_Vec2d(-cirTan1.X(), -cirTan1.Y());
+        startPt  = Ptg2;
+        endPt    = Ptg1;
+        startVtx = NewExtr2;
+        endVtx   = NewExtr1;
+      }
+
+      // Normalize tangent directions
+      T1dir.Normalize();
+      T2dir.Normalize();
+
+      // Unit normals (90-degree left rotation of tangent)
+      gp_Vec2d N1dir(-T1dir.Y(), T1dir.X());
+      gp_Vec2d N2dir(-T2dir.Y(), T2dir.X());
+
+      // Compute signed curvature of a circular edge at a tangent point,
+      // relative to the B-spline traversal direction Tdir.
+      // The intrinsic signed curvature (IsDirect ? 1/r : -1/r) is for the
+      // circle's positive parameter direction. If the B-spline traverses
+      // opposite to that direction, the sign must be flipped.
+      auto circleKappa = [](const occ::handle<Geom2d_Circle>& theCircle,
+                            const gp_Pnt2d&                   theTangentPt,
+                            const gp_Vec2d&                   theBSplineDir) -> double {
+        double    r     = theCircle->Radius();
+        gp_Circ2d cir2d = theCircle->Circ2d();
+        double    par   = ElCLib::Parameter(cir2d, theTangentPt);
+        gp_Pnt2d  Pd;
+        gp_Vec2d  edgeTan;
+        ElCLib::D1(par, cir2d, Pd, edgeTan);
+        double kappa = cir2d.IsDirect() ? 1.0 / r : -1.0 / r;
+        if (edgeTan.Dot(theBSplineDir) < 0.0)
+          kappa = -kappa;
+        return kappa;
+      };
+
+      // Compute signed curvature and its derivative for each endpoint
+      double kappa1 = 0.0, dkappa1 = 0.0;
+      double kappa2 = 0.0, dkappa2 = 0.0;
+
+      if (arcForward)
+      {
+        // start = edge1 at Ptg1, end = edge2 at Ptg2
+        if (basisC1->DynamicType() == STANDARD_TYPE(Geom2d_Circle))
+          kappa1 = circleKappa(occ::down_cast<Geom2d_Circle>(basisC1), Ptg1, T1dir);
+        if (basisC2->DynamicType() == STANDARD_TYPE(Geom2d_Circle))
+          kappa2 = circleKappa(occ::down_cast<Geom2d_Circle>(basisC2), Ptg2, T2dir);
+      }
+      else
+      {
+        // start = edge2 at Ptg2, end = edge1 at Ptg1
+        if (basisC2->DynamicType() == STANDARD_TYPE(Geom2d_Circle))
+          kappa1 = circleKappa(occ::down_cast<Geom2d_Circle>(basisC2), Ptg2, T1dir);
+        if (basisC1->DynamicType() == STANDARD_TYPE(Geom2d_Circle))
+          kappa2 = circleKappa(occ::down_cast<Geom2d_Circle>(basisC1), Ptg1, T2dir);
+      }
+
+      // Build Hermite constraint matrices
+      // FirstConstr(dim, order) and LastConstr(dim, order)
+      // dim: 1=x, 2=y; order: 0=position, 1=first deriv, 2=second deriv, 3=third deriv
+      NCollection_Array2<double> FirstConstr(1, 2, 0, hermiteOrder);
+      NCollection_Array2<double> LastConstr(1, 2, 0, hermiteOrder);
+
+      // F(0) = startPt
+      FirstConstr(1, 0) = startPt.X();
+      FirstConstr(2, 0) = startPt.Y();
+      // F'(0) = L * T1
+      FirstConstr(1, 1) = arcLen * T1dir.X();
+      FirstConstr(2, 1) = arcLen * T1dir.Y();
+      // F''(0) = L^2 * kappa1 * N1
+      double L2 = arcLen * arcLen;
+      FirstConstr(1, 2) = L2 * kappa1 * N1dir.X();
+      FirstConstr(2, 2) = L2 * kappa1 * N1dir.Y();
+
+      // F(1) = endPt
+      LastConstr(1, 0) = endPt.X();
+      LastConstr(2, 0) = endPt.Y();
+      // F'(1) = L * T2
+      LastConstr(1, 1) = arcLen * T2dir.X();
+      LastConstr(2, 1) = arcLen * T2dir.Y();
+      // F''(1) = L^2 * kappa2 * N2
+      LastConstr(1, 2) = L2 * kappa2 * N2dir.X();
+      LastConstr(2, 2) = L2 * kappa2 * N2dir.Y();
+
+      if (hermiteOrder >= 3)
+      {
+        // F'''(0) = L^3 * (kappa1' * N1 - kappa1^2 * T1)
+        double L3 = L2 * arcLen;
+        FirstConstr(1, 3) = L3 * (dkappa1 * N1dir.X() - kappa1 * kappa1 * T1dir.X());
+        FirstConstr(2, 3) = L3 * (dkappa1 * N1dir.Y() - kappa1 * kappa1 * T1dir.Y());
+        // F'''(1) = L^3 * (kappa2' * N2 - kappa2^2 * T2)
+        LastConstr(1, 3) = L3 * (dkappa2 * N2dir.X() - kappa2 * kappa2 * T2dir.X());
+        LastConstr(2, 3) = L3 * (dkappa2 * N2dir.Y() - kappa2 * kappa2 * T2dir.Y());
+      }
+
+      // Polynomial degree = 2 * (hermiteOrder + 1) - 1
+      int degree  = 2 * hermiteOrder + 1; // 5 for C2, 7 for C3
+      int nCoeffs = degree + 1;
+
+      NCollection_Array1<double> Coefficients(0, 2 * nCoeffs - 1);
+      bool ok = PLib::HermiteInterpolate(2, 0.0, 1.0, hermiteOrder, hermiteOrder,
+                                         FirstConstr, LastConstr, Coefficients);
+      if (!ok)
+      {
+        status = ChFi2d_ComputationError;
+        return filletEdge;
+      }
+
+      // Convert power basis coefficients to Bezier poles
+      NCollection_Array1<double> Poles(0, 2 * nCoeffs - 1);
+      PLib::CoefficientsPoles(2, Coefficients, nullptr, Poles, nullptr);
+
+      // Build poles array for Geom2d_BSplineCurve
+      NCollection_Array1<gp_Pnt2d> bsPoles(1, nCoeffs);
+      for (int i = 0; i < nCoeffs; i++)
+        bsPoles(i + 1) = gp_Pnt2d(Poles(2 * i), Poles(2 * i + 1));
+
+      // Bezier knot structure: two knots at 0 and 1 with full multiplicity
+      NCollection_Array1<double> bsKnots(1, 2);
+      bsKnots(1) = 0.0;
+      bsKnots(2) = 1.0;
+      NCollection_Array1<int> bsMults(1, 2);
+      bsMults(1) = nCoeffs;
+      bsMults(2) = nCoeffs;
+
+      occ::handle<Geom2d_BSplineCurve> bspline =
+        new Geom2d_BSplineCurve(bsPoles, bsKnots, bsMults, degree);
+
+      filletEdge = BRepLib_MakeEdge(bspline, refSurf, startVtx, endVtx, 0.0, 1.0);
+
+      if (!Sense)
+      {
+        TopAbs_Orientation S1 = filletEdge.Orientation();
+        filletEdge.Orientation(S1 == TopAbs_FORWARD ? TopAbs_REVERSED : TopAbs_FORWARD);
+      }
+    }
+    else
+    {
+    //=======================================================================
+    //   Circular arc fillet (C1 case).
+    //=======================================================================
     if (U1 > Vv1 && U1 > 2. * M_PI)
     {
       ElCLib::AdjustPeriodic(0., 2. * M_PI, Precision::Confusion(), U1, Vv1);
@@ -1128,6 +1347,7 @@ TopoDS_Edge ChFi2d_Builder::BuildFilletEdge(const TopoDS_Vertex& V,
         filletEdge.Orientation(TopAbs_FORWARD);
       }
     } // if (!Sense
+    } // else (C1 circular arc case)
 
   } //  else if
 

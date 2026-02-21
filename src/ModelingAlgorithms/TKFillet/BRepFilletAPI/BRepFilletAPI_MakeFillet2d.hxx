@@ -22,6 +22,7 @@
 #include <Standard_Handle.hxx>
 
 #include <ChFi2d_Builder.hxx>
+#include <GeomAbs_Shape.hxx>
 #include <BRepBuilderAPI_MakeShape.hxx>
 #include <TopoDS_Shape.hxx>
 #include <NCollection_Sequence.hxx>
@@ -92,6 +93,12 @@ public:
   //! from a face RefFace and another face ModFace which derive from RefFace.
   //! This is useful to modify a fillet or a chamfer already created on ModFace.
   Standard_EXPORT void Init(const TopoDS_Face& RefFace, const TopoDS_Face& ModFace);
+
+  //! Sets the continuity of fillet edges.
+  //! Default is GeomAbs_C1 (circular arc).
+  //! C2 and C3 produce B-spline fillets matching curvature
+  //! (and its derivative for C3) at the junction points.
+  Standard_EXPORT void SetContinuity(const GeomAbs_Shape theContinuity);
 
   //! Adds a fillet of radius Radius between the two edges
   //! adjacent to the vertex V on the face modified by this
