@@ -404,14 +404,16 @@ TEST_F(PLibTest, ConstraintOrderConversion)
   EXPECT_EQ(PLib::NivConstr(GeomAbs_C0), 0);
   EXPECT_EQ(PLib::NivConstr(GeomAbs_C1), 1);
   EXPECT_EQ(PLib::NivConstr(GeomAbs_C2), 2);
+  EXPECT_EQ(PLib::NivConstr(GeomAbs_C3), 3);
 
   // Test ConstraintOrder function
   EXPECT_EQ(PLib::ConstraintOrder(0), GeomAbs_C0);
   EXPECT_EQ(PLib::ConstraintOrder(1), GeomAbs_C1);
   EXPECT_EQ(PLib::ConstraintOrder(2), GeomAbs_C2);
+  EXPECT_EQ(PLib::ConstraintOrder(3), GeomAbs_C3);
 
   // Test round-trip consistency
-  for (int i = 0; i <= 2; i++)
+  for (int i = 0; i <= 3; i++)
   {
     GeomAbs_Shape aShape = PLib::ConstraintOrder(i);
     int           aLevel = PLib::NivConstr(aShape);
@@ -526,4 +528,28 @@ TEST_F(PLibTest, JacobiParameters)
   PLib::JacobiParameters(GeomAbs_C2, 20, 3, aNbGaussPoints, aWorkDegree);
   EXPECT_GT(aNbGaussPoints, 0);
   EXPECT_GT(aWorkDegree, 0);
+
+  PLib::JacobiParameters(GeomAbs_C3, 20, 3, aNbGaussPoints, aWorkDegree);
+  EXPECT_GT(aNbGaussPoints, 0) << "C3: Number of Gauss points should be positive";
+  EXPECT_GT(aWorkDegree, 0) << "C3: Work degree should be positive";
+}
+
+// Test NivConstr/ConstraintOrder round-trip for C3
+TEST_F(PLibTest, ConstraintOrderConversionC3)
+{
+  EXPECT_EQ(PLib::NivConstr(GeomAbs_C3), 3);
+  EXPECT_EQ(PLib::ConstraintOrder(3), GeomAbs_C3);
+
+  // Round-trip
+  GeomAbs_Shape shape = PLib::ConstraintOrder(3);
+  int           level = PLib::NivConstr(shape);
+  EXPECT_EQ(level, 3) << "C3 round-trip conversion failed";
+
+  // Full round-trip consistency for all levels including C3
+  for (int i = 0; i <= 3; i++)
+  {
+    GeomAbs_Shape aShape = PLib::ConstraintOrder(i);
+    int           aLevel = PLib::NivConstr(aShape);
+    EXPECT_EQ(aLevel, i) << "Round-trip conversion failed for level " << i;
+  }
 }

@@ -161,16 +161,19 @@ void Approx_SweepApproximation::Perform(const double        First,
   myPoles   = new (NCollection_HArray1<gp_Pnt>)(1, Num3DSS);
   myDPoles  = new (NCollection_HArray1<gp_Vec>)(1, Num3DSS);
   myD2Poles = new (NCollection_HArray1<gp_Vec>)(1, Num3DSS);
+  myD3Poles = new (NCollection_HArray1<gp_Vec>)(1, Num3DSS);
 
   myWeigths   = new (NCollection_HArray1<double>)(1, Num3DSS);
   myDWeigths  = new (NCollection_HArray1<double>)(1, Num3DSS);
   myD2Weigths = new (NCollection_HArray1<double>)(1, Num3DSS);
+  myD3Weigths = new (NCollection_HArray1<double>)(1, Num3DSS);
 
   if (Num2DSS > 0)
   {
     myPoles2d   = new (NCollection_HArray1<gp_Pnt2d>)(1, Num2DSS);
     myDPoles2d  = new (NCollection_HArray1<gp_Vec2d>)(1, Num2DSS);
     myD2Poles2d = new (NCollection_HArray1<gp_Vec2d>)(1, Num2DSS);
+    myD3Poles2d = new (NCollection_HArray1<gp_Vec2d>)(1, Num2DSS);
     COnSurfErr  = new (NCollection_HArray1<double>)(1, Num2DSS);
   }
   else
@@ -178,11 +181,34 @@ void Approx_SweepApproximation::Perform(const double        First,
     myPoles2d   = new NCollection_HArray1<gp_Pnt2d>();
     myDPoles2d  = new NCollection_HArray1<gp_Vec2d>();
     myD2Poles2d = new NCollection_HArray1<gp_Vec2d>();
+    myD3Poles2d = new NCollection_HArray1<gp_Vec2d>();
     COnSurfErr  = new NCollection_HArray1<double>();
   }
 
+  // Checks if myFunc->D3 is implemented
+  if (continuity >= GeomAbs_C3)
+  {
+    bool B;
+    B = myFunc->D3(First,
+                   First,
+                   Last,
+                   myPoles->ChangeArray1(),
+                   myDPoles->ChangeArray1(),
+                   myD2Poles->ChangeArray1(),
+                   myD3Poles->ChangeArray1(),
+                   myPoles2d->ChangeArray1(),
+                   myDPoles2d->ChangeArray1(),
+                   myD2Poles2d->ChangeArray1(),
+                   myD3Poles2d->ChangeArray1(),
+                   myWeigths->ChangeArray1(),
+                   myDWeigths->ChangeArray1(),
+                   myD2Weigths->ChangeArray1(),
+                   myD3Weigths->ChangeArray1());
+    if (!B)
+      continuity = GeomAbs_C2;
+  }
   // Checks if myFunc->D2 is implemented
-  if (continuity >= GeomAbs_C2)
+  if (continuity == GeomAbs_C2)
   {
     bool B;
     B = myFunc->D2(First,
@@ -417,6 +443,9 @@ int Approx_SweepApproximation::Eval(const double Parameter,
       break;
     case 2:
       ier = (!D2(Parameter, First, Last, Result));
+      break;
+    case 3:
+      ier = (!D3(Parameter, First, Last, Result));
       break;
     default:
       ier = 2;
@@ -664,6 +693,117 @@ bool Approx_SweepApproximation::D2(const double Param,
     LocalResult[index]     = myD2Poles->Value(ii).X();
     LocalResult[index + 1] = myD2Poles->Value(ii).Y();
     LocalResult[index + 2] = myD2Poles->Value(ii).Z();
+  }
+
+  return Ok;
+}
+
+bool Approx_SweepApproximation::D3(const double Param,
+                                   const double First,
+                                   const double Last,
+                                   double&      Result)
+{
+  gp_XY   Vcoord;
+  gp_Vec  Vaux, Vaux2;
+  int     index, ii;
+  bool    Ok          = true;
+  double* LocalResult = &Result;
+
+  // management of limits
+  if ((first != First) || (Last != last))
+  {
+    myFunc->SetInterval(First, Last);
+  }
+
+  if ((Param != myParam) || (myOrder < 3) || (first != First) || (Last != last))
+  {
+    // Positioning in case when the last operation is not repeated
+    Ok = myFunc->D3(Param,
+                    First,
+                    Last,
+                    myPoles->ChangeArray1(),
+                    myDPoles->ChangeArray1(),
+                    myD2Poles->ChangeArray1(),
+                    myD3Poles->ChangeArray1(),
+                    myPoles2d->ChangeArray1(),
+                    myDPoles2d->ChangeArray1(),
+                    myD2Poles2d->ChangeArray1(),
+                    myD3Poles2d->ChangeArray1(),
+                    myWeigths->ChangeArray1(),
+                    myDWeigths->ChangeArray1(),
+                    myD2Weigths->ChangeArray1(),
+                    myD3Weigths->ChangeArray1());
+
+    //  Multiply poles3d by the weight after translations.
+    //  Apply Leibniz rule: D3(w*P) = w*D3P + 3*Dw*D2P + 3*D2w*DP + D3w*P
+    for (ii = 1; ii <= Num1DSS; ii++)
+    {
+      // First translate
+      myPoles->ChangeValue(ii).ChangeCoord() -= Translation.XYZ();
+
+      // Calculate the third derivative: D3(w*P) = w*D3P + 3*Dw*D2P + 3*D2w*DP + D3w*P
+      myD3Poles->ChangeValue(ii) *= myWeigths->Value(ii);
+      Vaux.SetXYZ(myD2Poles->Value(ii).XYZ());
+      myD3Poles->ChangeValue(ii) += (3 * myDWeigths->Value(ii)) * Vaux;
+      Vaux.SetXYZ(myDPoles->Value(ii).XYZ());
+      myD3Poles->ChangeValue(ii) += (3 * myD2Weigths->Value(ii)) * Vaux;
+      Vaux.SetXYZ(myPoles->Value(ii).Coord());
+      myD3Poles->ChangeValue(ii) += myD3Weigths->Value(ii) * Vaux;
+
+      // Calculate the second derivative (for the cache)
+      myD2Poles->ChangeValue(ii) *= myWeigths->Value(ii);
+      Vaux.SetXYZ(myDPoles->Value(ii).XYZ());
+      myD2Poles->ChangeValue(ii) += (2 * myDWeigths->Value(ii)) * Vaux;
+      Vaux.SetXYZ(myPoles->Value(ii).Coord());
+      myD2Poles->ChangeValue(ii) += myD2Weigths->Value(ii) * Vaux;
+
+      // Then the remainder for the cache
+      myDPoles->ChangeValue(ii) *= myWeigths->Value(ii);
+      Vaux.SetXYZ(myPoles->Value(ii).Coord());
+      myDPoles->ChangeValue(ii) += myDWeigths->Value(ii) * Vaux;
+      myPoles->ChangeValue(ii).ChangeCoord() *= myWeigths->Value(ii);
+    }
+
+    //  Apply transformation to poles 2d.
+    for (ii = 1; ii <= Num2DSS; ii++)
+    {
+      Vcoord = myD3Poles2d->Value(ii).XY();
+      AAffin->Value(ii).Transforms(Vcoord);
+      myD3Poles2d->ChangeValue(ii).SetXY(Vcoord);
+      Vcoord = myD2Poles2d->Value(ii).XY();
+      AAffin->Value(ii).Transforms(Vcoord);
+      myD2Poles2d->ChangeValue(ii).SetXY(Vcoord);
+      Vcoord = myDPoles2d->Value(ii).XY();
+      AAffin->Value(ii).Transforms(Vcoord);
+      myDPoles2d->ChangeValue(ii).SetXY(Vcoord);
+      AAffin->Value(ii).Transforms(myPoles2d->ChangeValue(ii).ChangeCoord());
+    }
+
+    // Update variables of control and return
+    first   = First;
+    last    = Last;
+    myOrder = 3;
+    myParam = Param;
+  }
+
+  //  Extraction of results
+  index = 0;
+  for (ii = 1; ii <= Num1DSS; ii++)
+  {
+    LocalResult[index] = myD3Weigths->Value(ii);
+    index++;
+  }
+  for (ii = 1; ii <= Num2DSS; ii++)
+  {
+    LocalResult[index]     = myD3Poles2d->Value(ii).X();
+    LocalResult[index + 1] = myD3Poles2d->Value(ii).Y();
+    index += 2;
+  }
+  for (ii = 1; ii <= Num3DSS; ii++, index += 3)
+  {
+    LocalResult[index]     = myD3Poles->Value(ii).X();
+    LocalResult[index + 1] = myD3Poles->Value(ii).Y();
+    LocalResult[index + 2] = myD3Poles->Value(ii).Z();
   }
 
   return Ok;

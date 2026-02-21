@@ -58,6 +58,8 @@ public:
 
   Standard_EXPORT void D2(const double X, double& F, double& D, double& D2) override;
 
+  Standard_EXPORT void D3(const double X, double& F, double& D, double& D2, double& D3) override;
+
   //! Returns a law equivalent of <me> between
   //! parameters <First> and <Last>. <Tol> is used to
   //! test for 3d points confusion.

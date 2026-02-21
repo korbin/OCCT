@@ -77,6 +77,24 @@ public:
                           NCollection_Array1<double>&   DWeigths,
                           NCollection_Array1<double>&   D2Weigths) override;
 
+  //! compute the third derivative in v direction of the
+  //! section for v = param
+  Standard_EXPORT bool D3(const double                  Param,
+                          const double                  First,
+                          const double                  Last,
+                          NCollection_Array1<gp_Pnt>&   Poles,
+                          NCollection_Array1<gp_Vec>&   DPoles,
+                          NCollection_Array1<gp_Vec>&   D2Poles,
+                          NCollection_Array1<gp_Vec>&   D3Poles,
+                          NCollection_Array1<gp_Pnt2d>& Poles2d,
+                          NCollection_Array1<gp_Vec2d>& DPoles2d,
+                          NCollection_Array1<gp_Vec2d>& D2Poles2d,
+                          NCollection_Array1<gp_Vec2d>& D3Poles2d,
+                          NCollection_Array1<double>&   Weigths,
+                          NCollection_Array1<double>&   DWeigths,
+                          NCollection_Array1<double>&   D2Weigths,
+                          NCollection_Array1<double>&   D3Weigths) override;
+
   //! get the number of 2d curves to approximate.
   Standard_EXPORT int Nb2dCurves() const override;
 

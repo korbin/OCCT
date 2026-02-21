@@ -44,16 +44,19 @@ TEST_F(PLibHermitJacobiTest, ConstructorAndBasicProperties)
   PLib_HermitJacobi aHermC0(10, GeomAbs_C0);
   PLib_HermitJacobi aHermC1(15, GeomAbs_C1);
   PLib_HermitJacobi aHermC2(20, GeomAbs_C2);
+  PLib_HermitJacobi aHermC3(20, GeomAbs_C3);
 
   // Test WorkDegree property
   EXPECT_EQ(aHermC0.WorkDegree(), 10);
   EXPECT_EQ(aHermC1.WorkDegree(), 15);
   EXPECT_EQ(aHermC2.WorkDegree(), 20);
+  EXPECT_EQ(aHermC3.WorkDegree(), 20);
 
   // Test NivConstr property
   EXPECT_EQ(aHermC0.NivConstr(), 0);
   EXPECT_EQ(aHermC1.NivConstr(), 1);
   EXPECT_EQ(aHermC2.NivConstr(), 2);
+  EXPECT_EQ(aHermC3.NivConstr(), 3);
 }
 
 // Test basis function evaluation D0

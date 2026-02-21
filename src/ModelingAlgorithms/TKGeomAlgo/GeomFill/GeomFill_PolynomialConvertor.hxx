@@ -73,6 +73,27 @@ public:
                                NCollection_Array1<gp_Vec>& DPoles,
                                NCollection_Array1<gp_Vec>& D2Poles) const;
 
+  Standard_EXPORT void Section(const gp_Pnt&               FirstPnt,
+                               const gp_Vec&               DFirstPnt,
+                               const gp_Vec&               D2FirstPnt,
+                               const gp_Vec&               D3FirstPnt,
+                               const gp_Pnt&               Center,
+                               const gp_Vec&               DCenter,
+                               const gp_Vec&               D2Center,
+                               const gp_Vec&               D3Center,
+                               const gp_Vec&               Dir,
+                               const gp_Vec&               DDir,
+                               const gp_Vec&               D2Dir,
+                               const gp_Vec&               D3Dir,
+                               const double                Angle,
+                               const double                DAngle,
+                               const double                D2Angle,
+                               const double                D3Angle,
+                               NCollection_Array1<gp_Pnt>& Poles,
+                               NCollection_Array1<gp_Vec>& DPoles,
+                               NCollection_Array1<gp_Vec>& D2Poles,
+                               NCollection_Array1<gp_Vec>& D3Poles) const;
+
 private:
   int         Ordre;
   bool        myinit;

@@ -321,6 +321,37 @@ void Law_BSpFunc::D2(const double X, double& F, double& D, double& D2)
 
 //=================================================================================================
 
+void Law_BSpFunc::D3(const double X, double& F, double& D, double& D2, double& D3)
+{
+  if ((X == first) || (X == last))
+  {
+    int Ideb = 0, Ifin = 0;
+    if (X == first)
+    {
+      curv->LocateU(first, PosTol, Ideb, Ifin);
+      if (Ideb < 1)
+        Ideb = 1;
+      if (Ideb >= Ifin)
+        Ifin = Ideb + 1;
+    }
+    if (X == last)
+    {
+      curv->LocateU(last, PosTol, Ideb, Ifin);
+      if (Ifin > curv->NbKnots())
+        Ifin = curv->NbKnots();
+      if (Ideb >= Ifin)
+        Ideb = Ifin - 1;
+    }
+    curv->LocalD3(X, Ideb, Ifin, F, D, D2, D3);
+  }
+  else
+  {
+    curv->D3(X, F, D, D2, D3);
+  }
+}
+
+//=================================================================================================
+
 occ::handle<Law_Function> Law_BSpFunc::Trim(const double PFirst,
                                             const double PLast,
                                             //				       const double Tol) const

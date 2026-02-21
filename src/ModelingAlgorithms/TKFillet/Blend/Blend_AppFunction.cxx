@@ -17,6 +17,23 @@
 
 //=================================================================================================
 
+bool Blend_AppFunction::Section(const Blend_Point&,
+                                NCollection_Array1<gp_Pnt>&,
+                                NCollection_Array1<gp_Vec>&,
+                                NCollection_Array1<gp_Vec>&,
+                                NCollection_Array1<gp_Vec>&,
+                                NCollection_Array1<gp_Pnt2d>&,
+                                NCollection_Array1<gp_Vec2d>&,
+                                NCollection_Array1<gp_Vec2d>&,
+                                NCollection_Array1<gp_Vec2d>&,
+                                NCollection_Array1<double>&,
+                                NCollection_Array1<double>&,
+                                NCollection_Array1<double>&,
+                                NCollection_Array1<double>&)
+{
+  return false;
+}
+
 double Blend_AppFunction::Parameter(const Blend_Point& P) const
 {
   return P.Parameter();

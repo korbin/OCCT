@@ -49,6 +49,17 @@ BRepBlend_AppSurface::BRepBlend_AppSurface(const occ::handle<Approx_SweepFunctio
     NCollection_Array1<gp_Vec>   V(1, NbPolSect);
     NCollection_Array1<gp_Vec2d> V2d(1, Nb2d);
     bool                         Ok;
+    if (continuity == GeomAbs_C3)
+    {
+      NCollection_Array1<gp_Vec>   V3(1, NbPolSect);
+      NCollection_Array1<gp_Vec2d> V3_2d(1, Nb2d);
+      NCollection_Array1<double>   W3(1, NbPolSect);
+      Ok = Func->D3(First, First, Last, P, V, V, V3, P2d, V2d, V2d, V3_2d, W, W, W, W3);
+      if (!Ok)
+      {
+        continuity = GeomAbs_C2;
+      }
+    }
     if (continuity == GeomAbs_C2)
     {
       Ok = Func->D2(First, First, Last, P, V, V, P2d, V2d, V2d, W, W, W);

@@ -185,6 +185,11 @@ private:
                           const double Last,
                           double&      Result);
 
+  Standard_EXPORT bool D3(const double Param,
+                          const double First,
+                          const double Last,
+                          double&      Result);
+
   occ::handle<Approx_SweepFunction>                                myFunc;
   bool                                                             done;
   int                                                              Num1DSS;
@@ -216,10 +221,13 @@ private:
   occ::handle<NCollection_HArray1<double>>                         myWeigths;
   occ::handle<NCollection_HArray1<gp_Vec>>                         myDPoles;
   occ::handle<NCollection_HArray1<gp_Vec>>                         myD2Poles;
+  occ::handle<NCollection_HArray1<gp_Vec>>                         myD3Poles;
   occ::handle<NCollection_HArray1<gp_Vec2d>>                       myDPoles2d;
   occ::handle<NCollection_HArray1<gp_Vec2d>>                       myD2Poles2d;
+  occ::handle<NCollection_HArray1<gp_Vec2d>>                       myD3Poles2d;
   occ::handle<NCollection_HArray1<double>>                         myDWeigths;
   occ::handle<NCollection_HArray1<double>>                         myD2Weigths;
+  occ::handle<NCollection_HArray1<double>>                         myD3Weigths;
   int                                                              myOrder;
   double                                                           myParam;
   double                                                           first;

@@ -49,16 +49,19 @@ TEST_F(PLibJacobiPolynomialTest, ConstructorAndBasicProperties)
   PLib_JacobiPolynomial aJacC0(10, GeomAbs_C0);
   PLib_JacobiPolynomial aJacC1(15, GeomAbs_C1);
   PLib_JacobiPolynomial aJacC2(20, GeomAbs_C2);
+  PLib_JacobiPolynomial aJacC3(20, GeomAbs_C3);
 
   // Test WorkDegree property
   EXPECT_EQ(aJacC0.WorkDegree(), 10);
   EXPECT_EQ(aJacC1.WorkDegree(), 15);
   EXPECT_EQ(aJacC2.WorkDegree(), 20);
+  EXPECT_EQ(aJacC3.WorkDegree(), 20);
 
   // Test NivConstr property
   EXPECT_EQ(aJacC0.NivConstr(), 0);
   EXPECT_EQ(aJacC1.NivConstr(), 1);
   EXPECT_EQ(aJacC2.NivConstr(), 2);
+  EXPECT_EQ(aJacC3.NivConstr(), 3);
 }
 
 // Test constructor with edge cases
@@ -76,6 +79,10 @@ TEST_F(PLibJacobiPolynomialTest, ConstructorEdgeCases)
   // For C2: WorkDegree >= 6 to get myDegree >= 0
   PLib_JacobiPolynomial aJacMinC2(6, GeomAbs_C2);
   EXPECT_EQ(aJacMinC2.WorkDegree(), 6);
+
+  // For C3: WorkDegree >= 8 to get myDegree >= 0
+  PLib_JacobiPolynomial aJacMinC3(8, GeomAbs_C3);
+  EXPECT_EQ(aJacMinC3.WorkDegree(), 8);
 
   // Test reasonable maximum WorkDegree
   PLib_JacobiPolynomial aJacMax(30, GeomAbs_C0);
@@ -361,6 +368,208 @@ TEST_F(PLibJacobiPolynomialTest, StressTests)
     for (int i = aBasisValue.Lower(); i <= aBasisValue.Upper(); i++)
     {
       EXPECT_FALSE(Precision::IsInfinite(aBasisValue(i))) << "Basis value should be finite";
+    }
+  }
+}
+
+// Test C3 Gauss integration points
+TEST_F(PLibJacobiPolynomialTest, C3GaussIntegrationPoints)
+{
+  PLib_JacobiPolynomial aJac(12, GeomAbs_C3);
+
+  int aNbGauss = 20;
+  NCollection_Array1<double> aPoints(0, aNbGauss / 2);
+  EXPECT_NO_THROW({ aJac.Points(aNbGauss, aPoints); })
+    << "Points calculation failed for C3 with " << aNbGauss << " Gauss points";
+
+  for (int i = 1; i <= aPoints.Upper(); i++)
+  {
+    EXPECT_GT(aPoints(i), 0.0) << "Gauss point should be positive";
+    EXPECT_LE(aPoints(i), 1.0) << "Gauss point should be <= 1";
+  }
+}
+
+// Test C3 Gauss integration weights
+TEST_F(PLibJacobiPolynomialTest, C3GaussIntegrationWeights)
+{
+  PLib_JacobiPolynomial aJac(12, GeomAbs_C3);
+
+  int                        aNbGauss = 20;
+  NCollection_Array2<double> aWeights(0, aNbGauss / 2, 0, aJac.WorkDegree());
+
+  EXPECT_NO_THROW({ aJac.Weights(aNbGauss, aWeights); });
+
+  for (int i = aWeights.LowerRow(); i <= aWeights.UpperRow(); i++)
+  {
+    for (int j = aWeights.LowerCol(); j <= aWeights.UpperCol(); j++)
+    {
+      EXPECT_FALSE(Precision::IsInfinite(aWeights(i, j)))
+        << "C3 weight should be finite at (" << i << "," << j << ")";
+    }
+  }
+}
+
+// Test C3 MaxValue computation
+TEST_F(PLibJacobiPolynomialTest, C3MaxValue)
+{
+  PLib_JacobiPolynomial aJac(12, GeomAbs_C3);
+
+  int aTabSize = aJac.WorkDegree() - 2 * (aJac.NivConstr() + 1);
+  ASSERT_GT(aTabSize, 0) << "C3 should have positive computational degree";
+
+  NCollection_Array1<double> aTabMax(0, aTabSize);
+  aJac.MaxValue(aTabMax);
+
+  for (int i = aTabMax.Lower(); i <= aTabMax.Upper(); i++)
+  {
+    EXPECT_GT(aTabMax(i), 0.0) << "C3 max value should be positive at index " << i;
+    EXPECT_FALSE(Precision::IsInfinite(aTabMax(i)))
+      << "C3 max value should be finite at index " << i;
+  }
+}
+
+// Test C3 basis function D0 evaluation
+TEST_F(PLibJacobiPolynomialTest, C3BasisFunctionD0)
+{
+  PLib_JacobiPolynomial aJac(10, GeomAbs_C3);
+  int aDegree = aJac.WorkDegree() - 2 * (aJac.NivConstr() + 1);
+  NCollection_Array1<double> aBasisValue(0, aDegree);
+
+  std::vector<double> aTestParams = {-1.0, -0.5, 0.0, 0.5, 1.0};
+  for (double aU : aTestParams)
+  {
+    aJac.D0(aU, aBasisValue);
+    for (int i = aBasisValue.Lower(); i <= aBasisValue.Upper(); i++)
+    {
+      EXPECT_FALSE(Precision::IsInfinite(aBasisValue(i)))
+        << "C3 basis value should be finite at index " << i << ", U=" << aU;
+    }
+  }
+}
+
+// Test C3 basis function derivatives
+TEST_F(PLibJacobiPolynomialTest, C3BasisFunctionDerivatives)
+{
+  PLib_JacobiPolynomial aJac(12, GeomAbs_C3);
+  int aDegree = aJac.WorkDegree() - 2 * (aJac.NivConstr() + 1);
+
+  NCollection_Array1<double> aBasisValue(0, aDegree);
+  NCollection_Array1<double> aBasisD1(0, aDegree);
+  NCollection_Array1<double> aBasisD2(0, aDegree);
+  NCollection_Array1<double> aBasisD3(0, aDegree);
+
+  double aU = 0.5;
+  aJac.D1(aU, aBasisValue, aBasisD1);
+  aJac.D2(aU, aBasisValue, aBasisD1, aBasisD2);
+  aJac.D3(aU, aBasisValue, aBasisD1, aBasisD2, aBasisD3);
+
+  for (int i = aBasisValue.Lower(); i <= aBasisValue.Upper(); i++)
+  {
+    EXPECT_FALSE(Precision::IsInfinite(aBasisValue(i)))
+      << "C3 basis value should be finite at " << i;
+    EXPECT_FALSE(Precision::IsInfinite(aBasisD1(i)))
+      << "C3 first derivative should be finite at " << i;
+    EXPECT_FALSE(Precision::IsInfinite(aBasisD2(i)))
+      << "C3 second derivative should be finite at " << i;
+    EXPECT_FALSE(Precision::IsInfinite(aBasisD3(i)))
+      << "C3 third derivative should be finite at " << i;
+  }
+}
+
+// Test C3 coefficient conversion
+TEST_F(PLibJacobiPolynomialTest, C3CoefficientConversion)
+{
+  const int             aWorkDegree = 10;
+  PLib_JacobiPolynomial aJac(aWorkDegree, GeomAbs_C3);
+  const int aDimension = 1;
+  const int aDegree    = aJac.WorkDegree() - 2 * (aJac.NivConstr() + 1);
+
+  int aJacSize   = (aDegree + 1) * aDimension;
+  int aCoeffSize = (aDegree + 1) * aDimension;
+
+  NCollection_Array1<double> aJacCoeff(0, aJacSize - 1);
+  for (int i = aJacCoeff.Lower(); i <= aJacCoeff.Upper(); i++)
+    aJacCoeff(i) = std::sin(i * 0.1);
+
+  NCollection_Array1<double> aCoefficients(0, aCoeffSize - 1);
+  aJac.ToCoefficients(aDimension, aDegree, aJacCoeff, aCoefficients);
+
+  for (int i = aCoefficients.Lower(); i <= aCoefficients.Upper(); i++)
+  {
+    EXPECT_FALSE(Precision::IsInfinite(aCoefficients(i)))
+      << "C3 converted coefficient should be finite at index " << i;
+  }
+}
+
+// Test C3 degree reduction
+TEST_F(PLibJacobiPolynomialTest, C3DegreeReduction)
+{
+  PLib_JacobiPolynomial aJac(14, GeomAbs_C3);
+  const int    aDimension = 1;
+  const int    aMaxDegree = 10;
+  const double aTol       = 1e-6;
+
+  const int                  aWorkDegree = aJac.WorkDegree();
+  NCollection_Array1<double> aCoeff(1, (aWorkDegree + 1) * aDimension);
+  for (int i = aCoeff.Lower(); i <= aCoeff.Upper(); i++)
+    aCoeff(i) = 1.0 / (i + 1);
+
+  int    aNewDegree = -1;
+  double aMaxError  = -1.0;
+  aJac.ReduceDegree(aDimension, aMaxDegree, aTol, aCoeff.ChangeValue(1), aNewDegree, aMaxError);
+
+  EXPECT_LE(aNewDegree, aMaxDegree) << "C3 new degree should not exceed max degree";
+  EXPECT_GE(aNewDegree, 0) << "C3 new degree should be non-negative";
+  EXPECT_GE(aMaxError, 0.0) << "C3 max error should be non-negative";
+  EXPECT_FALSE(Precision::IsInfinite(aMaxError)) << "C3 max error should be finite";
+}
+
+// Test C3 D1 derivatives vs finite differences of D0
+TEST_F(PLibJacobiPolynomialTest, C3DerivativeConsistencyWithFiniteDifferences)
+{
+  PLib_JacobiPolynomial aJac(12, GeomAbs_C3);
+  int aDegree = aJac.WorkDegree() - 2 * (aJac.NivConstr() + 1);
+
+  double h = 1e-6;
+  double u = 0.3;
+
+  NCollection_Array1<double> val(0, aDegree), valP(0, aDegree), valM(0, aDegree);
+  NCollection_Array1<double> d1(0, aDegree);
+
+  aJac.D0(u, val);
+  aJac.D0(u + h, valP);
+  aJac.D0(u - h, valM);
+  aJac.D1(u, val, d1);
+
+  for (int i = val.Lower(); i <= val.Upper(); i++)
+  {
+    double fdD1  = (valP(i) - valM(i)) / (2.0 * h);
+    double abErr = std::abs(d1(i) - fdD1);
+    double mag   = std::abs(d1(i));
+    if (mag > 1e-8)
+    {
+      EXPECT_LT(abErr / mag, 1e-4)
+        << "C3 D1 vs FD mismatch at index " << i << ": analytic=" << d1(i) << " fd=" << fdD1;
+    }
+  }
+}
+
+// Stress test C3 at high degree
+TEST_F(PLibJacobiPolynomialTest, C3StressHighDegree)
+{
+  PLib_JacobiPolynomial aJac(30, GeomAbs_C3);
+  int aDegree = aJac.WorkDegree() - 2 * (aJac.NivConstr() + 1);
+
+  NCollection_Array1<double> aBasisValue(0, aDegree);
+
+  std::vector<double> aExtremeParams = {-0.99999, -0.5, 0.0, 0.5, 0.99999};
+  for (double aU : aExtremeParams)
+  {
+    aJac.D0(aU, aBasisValue);
+    for (int i = aBasisValue.Lower(); i <= aBasisValue.Upper(); i++)
+    {
+      EXPECT_FALSE(Precision::IsInfinite(aBasisValue(i)))
+        << "C3 high-degree basis value should be finite at U=" << aU;
     }
   }
 }

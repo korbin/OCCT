@@ -182,6 +182,24 @@ public:
                                        NCollection_Array1<double>&   DWeigths,
                                        NCollection_Array1<double>&   D2Weigths) = 0;
 
+  //! Used for the first and last section
+  //! The method returns true if the derivatives
+  //! are computed, otherwise it returns false.
+  //! Warning : It is used only for C3 approximation
+  Standard_EXPORT virtual bool Section(const Blend_Point&            P,
+                                       NCollection_Array1<gp_Pnt>&   Poles,
+                                       NCollection_Array1<gp_Vec>&   DPoles,
+                                       NCollection_Array1<gp_Vec>&   D2Poles,
+                                       NCollection_Array1<gp_Vec>&   D3Poles,
+                                       NCollection_Array1<gp_Pnt2d>& Poles2d,
+                                       NCollection_Array1<gp_Vec2d>& DPoles2d,
+                                       NCollection_Array1<gp_Vec2d>& D2Poles2d,
+                                       NCollection_Array1<gp_Vec2d>& D3Poles2d,
+                                       NCollection_Array1<double>&   Weigths,
+                                       NCollection_Array1<double>&   DWeigths,
+                                       NCollection_Array1<double>&   D2Weigths,
+                                       NCollection_Array1<double>&   D3Weigths);
+
   Standard_EXPORT virtual void Resolution(const int    IC2d,
                                           const double Tol,
                                           double&      TolU,

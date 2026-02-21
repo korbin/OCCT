@@ -178,6 +178,21 @@ public:
                                NCollection_Array1<double>&   DWeigths,
                                NCollection_Array1<double>&   D2Weigths) override;
 
+  //! Used for C3 approximation
+  Standard_EXPORT bool Section(const Blend_Point&            P,
+                               NCollection_Array1<gp_Pnt>&   Poles,
+                               NCollection_Array1<gp_Vec>&   DPoles,
+                               NCollection_Array1<gp_Vec>&   D2Poles,
+                               NCollection_Array1<gp_Vec>&   D3Poles,
+                               NCollection_Array1<gp_Pnt2d>& Poles2d,
+                               NCollection_Array1<gp_Vec2d>& DPoles2d,
+                               NCollection_Array1<gp_Vec2d>& D2Poles2d,
+                               NCollection_Array1<gp_Vec2d>& D3Poles2d,
+                               NCollection_Array1<double>&   Weigths,
+                               NCollection_Array1<double>&   DWeigths,
+                               NCollection_Array1<double>&   D2Weigths,
+                               NCollection_Array1<double>&   D3Weigths) override;
+
   //! Used for the first and last section
   Standard_EXPORT bool Section(const Blend_Point&            P,
                                NCollection_Array1<gp_Pnt>&   Poles,
@@ -263,12 +278,34 @@ private:
   gp_Vec                         d2ndtu2;
   gp_Vec                         d2ndtv1;
   gp_Vec                         d2ndtv2;
+  gp_Vec                         d3u1;
+  gp_Vec                         d3v1;
+  gp_Vec                         d3uuv1;
+  gp_Vec                         d3uvv1;
+  gp_Vec                         d3u2;
+  gp_Vec                         d3v2;
+  gp_Vec                         d3uuv2;
+  gp_Vec                         d3uvv2;
+  gp_Vec                         d4u1;
+  gp_Vec                         d4v1;
+  gp_Vec                         d4uuuv1;
+  gp_Vec                         d4uuvv1;
+  gp_Vec                         d4uvvv1;
+  gp_Vec                         d4u2;
+  gp_Vec                         d4v2;
+  gp_Vec                         d4uuuv2;
+  gp_Vec                         d4uuvv2;
+  gp_Vec                         d4uvvv2;
   math_Vector                    E;
   math_Matrix                    DEDX;
   math_Vector                    DEDT;
   BlendFunc_Tensor               D2EDX2;
   math_Matrix                    D2EDXDT;
   math_Vector                    D2EDT2;
+  gp_Vec                         d3nplan;
+  gp_Vec                         d3n1w;
+  gp_Vec                         d3n2w;
+  math_Vector                    D3EDT3;
   double                         maxang;
   double                         minang;
   double                         distmin;

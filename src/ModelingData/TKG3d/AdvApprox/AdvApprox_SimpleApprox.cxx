@@ -57,6 +57,9 @@ AdvApprox_SimpleApprox::AdvApprox_SimpleApprox(const int                        
     case GeomAbs_C2:
       myNivConstr = 2;
       break;
+    case GeomAbs_C3:
+      myNivConstr = 3;
+      break;
     default:
       throw Standard_ConstructionError("Invalid Continuity");
   }
@@ -118,7 +121,9 @@ void AdvApprox_SimpleApprox::Perform(const NCollection_Array1<int>&    LocalDime
       return; // Evaluation error
     if (derive >= 1)
       Result *= Fact;
-    if (derive == 2)
+    if (derive >= 2)
+      Result *= Fact;
+    if (derive >= 3)
       Result *= Fact;
     for (idim = 1; idim <= myTotalDimension; idim++)
     {
@@ -133,7 +138,9 @@ void AdvApprox_SimpleApprox::Perform(const NCollection_Array1<int>&    LocalDime
       return; // Evaluation error
     if (derive >= 1)
       Result *= Fact;
-    if (derive == 2)
+    if (derive >= 2)
+      Result *= Fact;
+    if (derive >= 3)
       Result *= Fact;
     for (idim = 1; idim <= myTotalDimension; idim++)
     {

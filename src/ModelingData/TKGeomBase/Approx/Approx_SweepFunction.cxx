@@ -60,6 +60,25 @@ bool Approx_SweepFunction::D2(const double,
   throw Standard_NotImplemented("Approx_SweepFunction::D2");
 }
 
+bool Approx_SweepFunction::D3(const double,
+                              const double,
+                              const double,
+                              NCollection_Array1<gp_Pnt>&,
+                              NCollection_Array1<gp_Vec>&,
+                              NCollection_Array1<gp_Vec>&,
+                              NCollection_Array1<gp_Vec>&,
+                              NCollection_Array1<gp_Pnt2d>&,
+                              NCollection_Array1<gp_Vec2d>&,
+                              NCollection_Array1<gp_Vec2d>&,
+                              NCollection_Array1<gp_Vec2d>&,
+                              NCollection_Array1<double>&,
+                              NCollection_Array1<double>&,
+                              NCollection_Array1<double>&,
+                              NCollection_Array1<double>&)
+{
+  return false;
+}
+
 // void Approx_SweepFunction::Resolution(const int Index,const double
 // Tol,double& TolU,double& TolV) const
 void Approx_SweepFunction::Resolution(const int, const double, double&, double&) const

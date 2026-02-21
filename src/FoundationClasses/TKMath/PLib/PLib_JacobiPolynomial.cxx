@@ -39,12 +39,13 @@ constexpr int THE_INVALID_VALUE = -999;
 constexpr int THE_MAX_DEGREE = 30;
 
 // Lookup tables for database pointers indexed by myNivConstr (constraint level)
-constexpr double const* THE_WEIGHTS_DB[3]    = {WeightsDB_C0, WeightsDB_C1, WeightsDB_C2};
-constexpr double const* THE_WEIGHTS_DB0[3]   = {WeightsDB0_C0, WeightsDB0_C1, WeightsDB0_C2};
-constexpr double const* THE_MAX_VALUES_DB[3] = {MaxValuesDB_C0, MaxValuesDB_C1, MaxValuesDB_C2};
-constexpr double const* THE_TRANS_MATRIX[3]  = {&TransMatrix_C0[0][0],
+constexpr double const* THE_WEIGHTS_DB[4]    = {WeightsDB_C0, WeightsDB_C1, WeightsDB_C2, WeightsDB_C3};
+constexpr double const* THE_WEIGHTS_DB0[4]   = {WeightsDB0_C0, WeightsDB0_C1, WeightsDB0_C2, WeightsDB0_C3};
+constexpr double const* THE_MAX_VALUES_DB[4] = {MaxValuesDB_C0, MaxValuesDB_C1, MaxValuesDB_C2, MaxValuesDB_C3};
+constexpr double const* THE_TRANS_MATRIX[4]  = {&TransMatrix_C0[0][0],
                                                 &TransMatrix_C1[0][0],
-                                                &TransMatrix_C2[0][0]};
+                                                &TransMatrix_C2[0][0],
+                                                &TransMatrix_C3[0][0]};
 } // namespace
 
 //=================================================================================================

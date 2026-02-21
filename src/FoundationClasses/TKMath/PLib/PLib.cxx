@@ -2032,6 +2032,9 @@ void PLib::JacobiParameters(const GeomAbs_Shape ConstraintOrder,
     case GeomAbs_C2:
       NivConstr = 2;
       break;
+    case GeomAbs_C3:
+      NivConstr = 3;
+      break;
     default:
       throw Standard_ConstructionError("Invalid ConstraintOrder");
   }
@@ -2125,6 +2128,9 @@ int PLib::NivConstr(const GeomAbs_Shape ConstraintOrder)
     case GeomAbs_C2:
       NivConstr = 2;
       break;
+    case GeomAbs_C3:
+      NivConstr = 3;
+      break;
     default:
       throw Standard_ConstructionError("Invalid ConstraintOrder");
   }
@@ -2149,6 +2155,9 @@ GeomAbs_Shape PLib::ConstraintOrder(const int NivConstr)
       break;
     case 2:
       ConstraintOrder = GeomAbs_C2;
+      break;
+    case 3:
+      ConstraintOrder = GeomAbs_C3;
       break;
     default:
       throw Standard_ConstructionError("Invalid NivConstr");

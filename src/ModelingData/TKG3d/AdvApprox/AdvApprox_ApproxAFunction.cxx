@@ -473,6 +473,9 @@ void AdvApprox_ApproxAFunction::Approximation(
     case 2:
       Continuity = GeomAbs_C2;
       break;
+    case 3:
+      Continuity = GeomAbs_C3;
+      break;
     default:
       throw Standard_ConstructionError();
   }
@@ -727,6 +730,9 @@ void AdvApprox_ApproxAFunction::Perform(const int                Num1DSS,
       break;
     case GeomAbs_C2:
       ContinuityOrder = 2;
+      break;
+    case GeomAbs_C3:
+      ContinuityOrder = 3;
       break;
     default:
       throw Standard_ConstructionError();
