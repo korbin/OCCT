@@ -26,6 +26,13 @@ BRepFilletAPI_MakeFillet2d::BRepFilletAPI_MakeFillet2d() {}
 
 //=================================================================================================
 
+void BRepFilletAPI_MakeFillet2d::SetContinuity(const GeomAbs_Shape theContinuity)
+{
+  myMakeChFi2d.SetContinuity(theContinuity);
+}
+
+//=================================================================================================
+
 BRepFilletAPI_MakeFillet2d::BRepFilletAPI_MakeFillet2d(const TopoDS_Face& F)
 {
   myMakeChFi2d.Init(F);
