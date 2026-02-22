@@ -70,7 +70,7 @@ public:
 
   //! Changes     the      parameters     of  continiuity
   //! InternalContinuity to produce fillet'surfaces with
-  //! an continuity   Ci (i=0,1 or    2).
+  //! an continuity   Ci (i=0,1,2 or 3).
   //! By defaultInternalContinuity = GeomAbs_C1.
   //! AngularTolerance  is the G1 tolerance between fillet
   //! and support'faces.

@@ -59,6 +59,25 @@ Standard_Boolean Approx_SweepFunction::D2(const Standard_Real,
   throw Standard_NotImplemented("Approx_SweepFunction::D2");
 }
 
+Standard_Boolean Approx_SweepFunction::D3(const Standard_Real,
+                              const Standard_Real,
+                              const Standard_Real,
+                              TColgp_Array1OfPnt&,
+                              TColgp_Array1OfVec&,
+                              TColgp_Array1OfVec&,
+                              TColgp_Array1OfVec&,
+                              TColgp_Array1OfPnt2d&,
+                              TColgp_Array1OfVec2d&,
+                              TColgp_Array1OfVec2d&,
+                              TColgp_Array1OfVec2d&,
+                              TColStd_Array1OfReal&,
+                              TColStd_Array1OfReal&,
+                              TColStd_Array1OfReal&,
+                              TColStd_Array1OfReal&)
+{
+  return false;
+}
+
 // void Approx_SweepFunction::Resolution(const Standard_Integer Index,const Standard_Real
 // Tol,Standard_Real& TolU,Standard_Real& TolV) const
 void Approx_SweepFunction::Resolution(const Standard_Integer,

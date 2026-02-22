@@ -185,6 +185,24 @@ public:
                                                    TColStd_Array1OfReal& DWeigths,
                                                    TColStd_Array1OfReal& D2Weigths) = 0;
 
+  //! Used for the first and last section
+  //! The method returns Standard_True if the derivatives
+  //! are computed, otherwise it returns Standard_False.
+  //! Warning : It is used only for C3 approximation
+  Standard_EXPORT virtual Standard_Boolean Section(const Blend_Point&    P,
+                                                   TColgp_Array1OfPnt&   Poles,
+                                                   TColgp_Array1OfVec&   DPoles,
+                                                   TColgp_Array1OfVec&   D2Poles,
+                                                   TColgp_Array1OfVec&   D3Poles,
+                                                   TColgp_Array1OfPnt2d& Poles2d,
+                                                   TColgp_Array1OfVec2d& DPoles2d,
+                                                   TColgp_Array1OfVec2d& D2Poles2d,
+                                                   TColgp_Array1OfVec2d& D3Poles2d,
+                                                   TColStd_Array1OfReal& Weigths,
+                                                   TColStd_Array1OfReal& DWeigths,
+                                                   TColStd_Array1OfReal& D2Weigths,
+                                                   TColStd_Array1OfReal& D3Weigths);
+
   Standard_EXPORT virtual void Resolution(const Standard_Integer IC2d,
                                           const Standard_Real    Tol,
                                           Standard_Real&         TolU,

@@ -61,6 +61,7 @@ BlendFunc_ConstRad::BlendFunc_ConstRad(const Handle(Adaptor3d_Surface)& S1,
       D2EDX2(4, 4, 4),
       D2EDXDT(1, 4, 1, 4),
       D2EDT2(1, 4),
+      D3EDT3(1, 4),
       maxang(RealFirst()),
       minang(RealLast()),
       distmin(RealLast()),
@@ -142,8 +143,9 @@ Standard_Boolean BlendFunc_ConstRad::ComputeValues(const math_Vector&     X,
 
   static gp_Vec        d3u1, d3v1, d3uuv1, d3uvv1, d3u2, d3v2, d3uuv2, d3uvv2;
   static gp_Vec        d1gui, d2gui, d3gui;
+  static gp_Vec        d4gui;
   static gp_Pnt        ptgui;
-  static Standard_Real invnormtg, dinvnormtg;
+  static Standard_Real invnormtg, dinvnormtg, d2invnormtg;
   Standard_Real        T = Param, aux;
 
   // Case of implicite parameter
@@ -205,6 +207,72 @@ Standard_Boolean BlendFunc_ConstRad::ComputeValues(const math_Vector&     X,
         d2nplan.SetLinearForm(-invnormtg * (nplan.Dot(d2gui)), dnplan, -aux, nplan, d2nplan);
         break;
       }
+      case 3: {
+        tcurv->D3(T, ptgui, d1gui, d2gui, d3gui);
+        d4gui = tcurv->DN(T, 4);
+        nplan     = d1gui.Normalized();
+        invnormtg = ((Standard_Real)1) / d1gui.Magnitude();
+
+        // dnplan (same as case 2)
+        dnplan.SetLinearForm(invnormtg, d2gui, -invnormtg * (nplan.Dot(d2gui)), nplan);
+
+        // dinvnormtg (same as case 2)
+        dinvnormtg = -nplan.Dot(d2gui) * invnormtg * invnormtg;
+
+        // d2nplan (same as case 2)
+        d2nplan.SetLinearForm(invnormtg, d3gui, dinvnormtg, d2gui);
+        aux = dinvnormtg * (nplan.Dot(d2gui))
+            + invnormtg * (dnplan.Dot(d2gui) + nplan.Dot(d3gui));
+        d2nplan.SetLinearForm(-invnormtg * (nplan.Dot(d2gui)), dnplan, -aux, nplan, d2nplan);
+
+        // d2invnormtg: d/dt(dinvnormtg)
+        // dinvnormtg = -nplan.Dot(d2gui) * invnormtg^2
+        // d2invnormtg = d/dt(-α·f²) where α = nplan·d2gui, f = invnormtg
+        {
+          Standard_Real alpha  = nplan.Dot(d2gui);
+          Standard_Real dalpha = dnplan.Dot(d2gui) + nplan.Dot(d3gui);
+          d2invnormtg   = -dalpha * invnormtg * invnormtg
+                        - alpha * 2.0 * invnormtg * dinvnormtg;
+        }
+
+        // d3nplan: differentiate d2nplan one more time wrt t
+        // d2nplan = invnormtg*d3gui + dinvnormtg*d2gui
+        //         - invnormtg*(nplan.Dot(d2gui))*dnplan
+        //         - aux*nplan
+        // where aux = dinvnormtg*α + invnormtg*(dnplan·d2gui + nplan·d3gui)
+        //       α = nplan·d2gui
+        {
+          // Term 1: d/dt(invnormtg * d3gui) = dinvnormtg*d3gui + invnormtg*d4gui
+          gp_Vec term1;
+          term1.SetLinearForm(dinvnormtg, d3gui, invnormtg, d4gui);
+
+          // Term 2: d/dt(dinvnormtg * d2gui) = d2invnormtg*d2gui + dinvnormtg*d3gui
+          gp_Vec term2;
+          term2.SetLinearForm(d2invnormtg, d2gui, dinvnormtg, d3gui);
+
+          // Term 3: -d/dt(invnormtg * (nplan·d2gui) * dnplan)
+          // = -[dinvnormtg*α*dnplan + invnormtg*dalpha*dnplan + invnormtg*α*d2nplan]
+          Standard_Real alpha  = nplan.Dot(d2gui);
+          Standard_Real dalpha = dnplan.Dot(d2gui) + nplan.Dot(d3gui);
+          gp_Vec term3;
+          term3.SetLinearForm(-dinvnormtg * alpha - invnormtg * dalpha, dnplan,
+                              -invnormtg * alpha, d2nplan);
+
+          // Term 4: -d/dt(aux * nplan)
+          // daux = d2invnormtg*α + 2*dinvnormtg*dalpha
+          //      + invnormtg*(d2nplan·d2gui + 2*dnplan·d3gui + nplan·d4gui)
+          Standard_Real daux = d2invnormtg * alpha + 2.0 * dinvnormtg * dalpha
+                      + invnormtg * (d2nplan.Dot(d2gui) + 2.0 * dnplan.Dot(d3gui) + nplan.Dot(d4gui));
+          gp_Vec term4;
+          term4.SetLinearForm(-daux, nplan, -aux, dnplan);
+
+          d3nplan = term1;
+          d3nplan += term2;
+          d3nplan += term3;
+          d3nplan += term4;
+        }
+        break;
+      }
       default:
         return Standard_False;
     }
@@ -246,6 +314,30 @@ Standard_Boolean BlendFunc_ConstRad::ComputeValues(const math_Vector&     X,
         nsurf2 = d1u2.Crossed(d1v2);
         dns1u2 = d2u2.Crossed(d1v2).Added(d1u2.Crossed(d2uv2));
         dns1v2 = d2uv2.Crossed(d1v2).Added(d1u2.Crossed(d2v2));
+        break;
+      }
+      case 3: {
+        surf1->D3(X(1), X(2), pts1, d1u1, d1v1, d2u1, d2v1, d2uv1, d3u1, d3v1, d3uuv1, d3uvv1);
+        nsurf1 = d1u1.Crossed(d1v1);
+        dns1u1 = d2u1.Crossed(d1v1).Added(d1u1.Crossed(d2uv1));
+        dns1v1 = d2uv1.Crossed(d1v1).Added(d1u1.Crossed(d2v1));
+
+        d4u1    = surf1->DN(X(1), X(2), 4, 0);
+        d4uuuv1 = surf1->DN(X(1), X(2), 3, 1);
+        d4uuvv1 = surf1->DN(X(1), X(2), 2, 2);
+        d4uvvv1 = surf1->DN(X(1), X(2), 1, 3);
+        d4v1    = surf1->DN(X(1), X(2), 0, 4);
+
+        surf2->D3(X(3), X(4), pts2, d1u2, d1v2, d2u2, d2v2, d2uv2, d3u2, d3v2, d3uuv2, d3uvv2);
+        nsurf2 = d1u2.Crossed(d1v2);
+        dns1u2 = d2u2.Crossed(d1v2).Added(d1u2.Crossed(d2uv2));
+        dns1v2 = d2uv2.Crossed(d1v2).Added(d1u2.Crossed(d2v2));
+
+        d4u2    = surf2->DN(X(3), X(4), 4, 0);
+        d4uuuv2 = surf2->DN(X(3), X(4), 3, 1);
+        d4uuvv2 = surf2->DN(X(3), X(4), 2, 2);
+        d4uvvv2 = surf2->DN(X(3), X(4), 1, 3);
+        d4v2    = surf2->DN(X(3), X(4), 0, 4);
         break;
       }
       default:
@@ -419,7 +511,7 @@ Standard_Boolean BlendFunc_ConstRad::ComputeValues(const math_Vector&     X,
       DEDT(4) = ray1 * dn1w.Z() - ray2 * dn2w.Z();
     }
     // ------   Positioning of order 2  -----------------------------
-    if (Order == 2)
+    if (Order >= 2)
     {
       //     gp_Vec d2ndu1,  d2ndu2, d2ndv1, d2ndv2, d2nduv1, d2nduv2;
       gp_Vec        d2ns1u1, d2ns1u2, d2ns1v1, d2ns1v2, d2ns1uv1, d2ns1uv2;
@@ -757,6 +849,115 @@ Standard_Boolean BlendFunc_ConstRad::ComputeValues(const math_Vector&     X,
         D2EDT2(2) = ray1 * d2n1w.X() - ray2 * d2n2w.X();
         D2EDT2(3) = ray1 * d2n1w.Y() - ray2 * d2n2w.Y();
         D2EDT2(4) = ray1 * d2n1w.Z() - ray2 * d2n2w.Z();
+      }
+
+      // ------   Positioning of order 3  -----------------------------
+      if (Order == 3 && byParam)
+      {
+        Standard_Real DTert;
+
+        // --- D3n1w: third pure-t derivative of blend normal on surface 1 ---
+        // Differentiate d2n1w one more time wrt t.
+        // d2n1w = (smallterm*p1 + f*p2) * nplan
+        //       + (smallterm*ndotns1 + 2*f*p1) * dnplan
+        //       + (ndotns1*f) * d2nplan
+        //       + grosterme*ndotns1*nplan - grosterme*nsurf1
+        // where f = invnorm1, p1 = dnplan.Dot(nsurf1), p2 = d2nplan.Dot(nsurf1)
+        //       smallterm = -2*DPrim*cube, grosterme = (3*DPrim^2*carre - DSecn)*cube
+        //       DPrim, DSecn are pure-t derivatives of |ncrossns|^2
+        // All nsurf terms are constant wrt t (surfaces evaluated at fixed X).
+        carre = invnorm1 * invnorm1;
+        cube  = carre * invnorm1;
+        {
+          Standard_Real f = invnorm1;
+          DPrim = ncrossns1.Dot(dnplan.Crossed(nsurf1));
+          DSecn = (dnplan.Crossed(nsurf1)).SquareMagnitude()
+                + ncrossns1.Dot(d2nplan.Crossed(nsurf1));
+          DTert = 3.0 * (dnplan.Crossed(nsurf1)).Dot(d2nplan.Crossed(nsurf1))
+                + ncrossns1.Dot(d3nplan.Crossed(nsurf1));
+
+          // f' = DPrim_f = -DPrim * f^3
+          Standard_Real fp = -DPrim * cube;
+          // f'' = (3*DPrim^2*f^2 - DSecn) * f^3
+          Standard_Real fpp = (3.0 * DPrim * DPrim * carre - DSecn) * cube;
+          // f''' = -(15*DPrim^3*f^4 - 9*DPrim*DSecn*f^2 + DTert) * f^3
+          Standard_Real fppp = -(15.0 * DPrim * DPrim * DPrim * carre * carre
+                        - 9.0 * DPrim * DSecn * carre + DTert) * cube;
+
+          Standard_Real p1_  = dnplan.Dot(nsurf1);
+          Standard_Real p2_  = d2nplan.Dot(nsurf1);
+          Standard_Real p3_  = d3nplan.Dot(nsurf1);
+
+          // v = ndotns1*nplan - nsurf1  (nsurf constant wrt t)
+          // v' = ndotns1*dnplan + p1_*nplan
+          // But ndotns1 = nplan.Dot(nsurf1), so d(ndotns1)/dt = dnplan.Dot(nsurf1) = p1_
+          // v' = p1_*nplan + ndotns1*dnplan
+          // v'' = p2_*nplan + 2*p1_*dnplan + ndotns1*d2nplan
+          // v''' = p3_*nplan + 3*p2_*dnplan + 3*p1_*d2nplan + ndotns1*d3nplan
+          gp_Vec v3;
+          v3.SetLinearForm(p3_, nplan, 3.0 * p2_, dnplan, 3.0 * p1_, d2nplan);
+          v3.SetLinearForm(1.0, v3, ndotns1, d3nplan);
+
+          gp_Vec v2;
+          v2.SetLinearForm(p2_, nplan, 2.0 * p1_, dnplan, ndotns1, d2nplan);
+
+          gp_Vec v1;
+          v1.SetLinearForm(p1_, nplan, ndotns1, dnplan);
+
+          gp_Vec v0;
+          v0.SetLinearForm(ndotns1, nplan, -1.0, nsurf1);
+
+          // d3n1w = f'''*v0 + 3*f''*v1 + 3*f'*v2 + f*v3
+          d3n1w.SetLinearForm(fppp, v0, 3.0 * fpp, v1, 3.0 * fp, v2);
+          d3n1w.SetLinearForm(1.0, d3n1w, f, v3);
+        }
+
+        // --- D3n2w: third pure-t derivative of blend normal on surface 2 ---
+        carre = invnorm2 * invnorm2;
+        cube  = carre * invnorm2;
+        {
+          Standard_Real f = invnorm2;
+          DPrim = ncrossns2.Dot(dnplan.Crossed(nsurf2));
+          DSecn = (dnplan.Crossed(nsurf2)).SquareMagnitude()
+                + ncrossns2.Dot(d2nplan.Crossed(nsurf2));
+          DTert = 3.0 * (dnplan.Crossed(nsurf2)).Dot(d2nplan.Crossed(nsurf2))
+                + ncrossns2.Dot(d3nplan.Crossed(nsurf2));
+
+          Standard_Real fp   = -DPrim * cube;
+          Standard_Real fpp  = (3.0 * DPrim * DPrim * carre - DSecn) * cube;
+          Standard_Real fppp = -(15.0 * DPrim * DPrim * DPrim * carre * carre
+                        - 9.0 * DPrim * DSecn * carre + DTert) * cube;
+
+          Standard_Real p1_  = dnplan.Dot(nsurf2);
+          Standard_Real p2_  = d2nplan.Dot(nsurf2);
+          Standard_Real p3_  = d3nplan.Dot(nsurf2);
+
+          gp_Vec v3;
+          v3.SetLinearForm(p3_, nplan, 3.0 * p2_, dnplan, 3.0 * p1_, d2nplan);
+          v3.SetLinearForm(1.0, v3, ndotns2, d3nplan);
+
+          gp_Vec v2;
+          v2.SetLinearForm(p2_, nplan, 2.0 * p1_, dnplan, ndotns2, d2nplan);
+
+          gp_Vec v1;
+          v1.SetLinearForm(p1_, nplan, ndotns2, dnplan);
+
+          gp_Vec v0;
+          v0.SetLinearForm(ndotns2, nplan, -1.0, nsurf2);
+
+          d3n2w.SetLinearForm(fppp, v0, 3.0 * fpp, v1, 3.0 * fp, v2);
+          d3n2w.SetLinearForm(1.0, d3n2w, f, v3);
+        }
+
+        // --- D3EDT3: third pure-t derivative of E ---
+        temp.SetXYZ((pts1.XYZ() + pts2.XYZ()) / 2 - ptgui.XYZ());
+        D3EDT3(1) = d3nplan.Dot(temp)
+                   - 3.0 * d2nplan.Dot(d1gui) - 3.0 * dnplan.Dot(d2gui) - nplan.Dot(d3gui);
+        resul.SetLinearForm(ray1, d3n1w, -ray2, d3n2w);
+        D3EDT3(2) = resul.X();
+        D3EDT3(3) = resul.Y();
+        D3EDT3(4) = resul.Z();
+
       }
     }
   }
@@ -1860,6 +2061,506 @@ Standard_Boolean BlendFunc_ConstRad::Section(const Blend_Point&    P,
   {
     GeomFill::GetCircle(myTConv, ns1, ns2, nplan, pts1, pts2, Abs(ray1), Center, Poles, Weights);
     return Standard_False;
+  }
+}
+
+//=================================================================================================
+
+Standard_Boolean BlendFunc_ConstRad::Section(const Blend_Point&            P,
+                                 TColgp_Array1OfPnt&   Poles,
+                                 TColgp_Array1OfVec&   DPoles,
+                                 TColgp_Array1OfVec&   D2Poles,
+                                 TColgp_Array1OfVec&   D3Poles,
+                                 TColgp_Array1OfPnt2d& Poles2d,
+                                 TColgp_Array1OfVec2d& DPoles2d,
+                                 TColgp_Array1OfVec2d& D2Poles2d,
+                                 TColgp_Array1OfVec2d& D3Poles2d,
+                                 TColStd_Array1OfReal&   Weights,
+                                 TColStd_Array1OfReal&   DWeights,
+                                 TColStd_Array1OfReal&   D2Weights,
+                                 TColStd_Array1OfReal&   D3Weights)
+{
+  gp_Vec ns1, ns2, np, dnp, d2np, d3np;
+  gp_Vec dnorm1w, dnorm2w, d2norm1w, d2norm2w, d3norm1w, d3norm2w;
+  gp_Vec tgc, dtgc, d2tgc, dtg1, dtg2, d2tg1, d2tg2;
+  gp_Vec temp, tempbis;
+  Standard_Real norm1, norm2;
+
+  gp_Pnt      Center;
+  math_Vector X(1, 4), sol(1, 4), secmember(1, 4), trdmember(1, 4, 0.0);
+  math_Matrix D2DXdSdt(1, 4, 1, 4);
+
+  Standard_Real prm   = P.Parameter();
+  Standard_Integer    low   = Poles.Lower();
+  Standard_Integer    upp   = Poles.Upper();
+  Standard_Boolean   istgt = true;
+
+  P.ParametersOnS1(X(1), X(2));
+  P.ParametersOnS2(X(3), X(4));
+
+  // Calculation of equations at Order 3
+  ComputeValues(X, 3, true, prm);
+  distmin = std::min(distmin, pts1.Distance(pts2));
+
+  // ns1, ns2, np are copied locally
+  ns1  = nsurf1;
+  ns2  = nsurf2;
+  np   = nplan;
+  dnp  = dnplan;
+  d2np = d2nplan;
+  d3np = d3nplan;
+
+  // Solve for X' and X'' (same as D2 Section)
+  if (!pts1.IsEqual(pts2, 1.e-4))
+  {
+    math_Gauss Resol(DEDX, 1.e-9);
+    if (Resol.IsDone())
+    {
+      Resol.Solve(-DEDT, sol);
+      D2EDX2.Multiply(sol, D2DXdSdt);
+      secmember = -(D2EDT2 + (2 * D2EDXDT + D2DXdSdt) * sol);
+      Resol.Solve(secmember);
+      istgt = false;
+    }
+  }
+
+  if (istgt)
+  {
+    math_SVD    SingRS(DEDX);
+    math_Vector Vbis(1, 4);
+    if (SingRS.IsDone())
+    {
+      SingRS.Solve(-DEDT, sol, 1.e-6);
+      D2EDX2.Multiply(sol, D2DXdSdt);
+      Vbis = -(D2EDT2 + (2 * D2EDXDT + D2DXdSdt) * sol);
+      SingRS.Solve(Vbis, secmember, 1.e-6);
+      istgt = false;
+    }
+  }
+
+  if (!istgt)
+  {
+    const Standard_Real a = sol(1), b = sol(2), c = sol(3), d = sol(4);
+
+    // --- D1/D2 quantities (same as D2 Section) ---
+    tg1.SetLinearForm(a, d1u1, b, d1v1);
+    tg2.SetLinearForm(c, d1u2, d, d1v2);
+
+    dnorm1w.SetLinearForm(a, dndu1, b, dndv1, dn1w);
+    dnorm2w.SetLinearForm(c, dndu2, d, dndv2, dn2w);
+
+    temp.SetLinearForm(a * a, d2u1, 2 * a * b, d2uv1, b * b, d2v1);
+    dtg1.SetLinearForm(secmember(1), d1u1, secmember(2), d1v1, temp);
+    temp.SetLinearForm(c * c, d2u2, 2 * c * d, d2uv2, d * d, d2v2);
+    dtg2.SetLinearForm(secmember(3), d1u2, secmember(4), d1v2, temp);
+
+    temp.SetLinearForm(a * a, d2ndu1, 2 * a * b, d2nduv1, b * b, d2ndv1);
+    tempbis.SetLinearForm(2 * a, d2ndtu1, 2 * b, d2ndtv1, d2n1w);
+    temp += tempbis;
+    d2norm1w.SetLinearForm(secmember(1), dndu1, secmember(2), dndv1, temp);
+
+    temp.SetLinearForm(c * c, d2ndu2, 2 * c * d, d2nduv2, d * d, d2ndv2);
+    tempbis.SetLinearForm(2 * c, d2ndtu2, 2 * d, d2ndtv2, d2n2w);
+    temp += tempbis;
+    d2norm2w.SetLinearForm(secmember(3), dndu2, secmember(4), dndv2, temp);
+
+    // === Analytic D3: solve for X''' via Faà di Bruno on E(X(t), t) = 0 ===
+    // DEDX·X''' = -(D3EDT3 + 3·D3EDXDT2·X' + 3·D3EDX2DT(X',X')
+    //              + D3EDX3(X',X',X') + 3·D2EDX2(X',X'') + 3·D2EDXDT·X'')
+    // The terms D3EDXDT2·X', D3EDX2DT(X',X'), D3EDX3(X',X',X')
+    // are computed as directional derivatives of E's partial derivatives.
+
+    gp_Vec ncrossns1_loc = np.Crossed(ns1);
+    gp_Vec ncrossns2_loc = np.Crossed(ns2);
+    Standard_Real invnorm1_loc  = ncrossns1_loc.Magnitude();
+    Standard_Real invnorm2_loc  = ncrossns2_loc.Magnitude();
+    if (invnorm1_loc > Eps) invnorm1_loc = 1.0 / invnorm1_loc; else invnorm1_loc = 1.0;
+    if (invnorm2_loc > Eps) invnorm2_loc = 1.0 / invnorm2_loc; else invnorm2_loc = 1.0;
+    Standard_Real ndotns1_loc = np.Dot(ns1);
+    Standard_Real ndotns2_loc = np.Dot(ns2);
+
+    // --- Surface 1: spatial directional derivatives along X' = (a, b) ---
+    Standard_Real f1 = invnorm1_loc, carre1 = f1 * f1, cube1 = carre1 * f1;
+
+    // Directional derivatives of unnormalized normal N = d1u × d1v
+    gp_Vec dns1_s;
+    dns1_s.SetLinearForm(a, dns1u1, b, dns1v1);
+
+    gp_Vec d2ns1u1_l, d2ns1uv1_l, d2ns1v1_l, d2ns1_s;
+    d2ns1u1_l.SetLinearForm(1, d3u1.Crossed(d1v1), 2, d2u1.Crossed(d2uv1), 1, d1u1.Crossed(d3uuv1));
+    d2ns1uv1_l = d3uuv1.Crossed(d1v1) + d2u1.Crossed(d2v1) + d1u1.Crossed(d3uvv1);
+    d2ns1v1_l.SetLinearForm(1, d1u1.Crossed(d3v1), 2, d2uv1.Crossed(d2v1), 1, d3uvv1.Crossed(d1v1));
+    d2ns1_s.SetLinearForm(a * a, d2ns1u1_l, 2 * a * b, d2ns1uv1_l, b * b, d2ns1v1_l);
+
+    // Third directional: N_uuu, N_uuv, N_uvv, N_vvv
+    gp_Vec Nuuu1 = d4u1.Crossed(d1v1) + 3.0 * d3u1.Crossed(d2uv1)
+                 + 3.0 * d2u1.Crossed(d3uuv1) + d1u1.Crossed(d4uuuv1);
+    gp_Vec Nuuv1 = d4uuuv1.Crossed(d1v1) + d3u1.Crossed(d2v1) + d3uuv1.Crossed(d2uv1)
+                 + 2.0 * d2u1.Crossed(d3uvv1) + d1u1.Crossed(d4uuvv1);
+    gp_Vec Nuvv1 = d4uuvv1.Crossed(d1v1) + 2.0 * d3uuv1.Crossed(d2v1) + d2u1.Crossed(d3v1)
+                 + d2uv1.Crossed(d3uvv1) + d1u1.Crossed(d4uvvv1);
+    gp_Vec Nvvv1 = d4uvvv1.Crossed(d1v1) + 3.0 * d3uvv1.Crossed(d2v1)
+                 + 3.0 * d2uv1.Crossed(d3v1) + d1u1.Crossed(d4v1);
+    gp_Vec d3ns1_s;
+    d3ns1_s.SetLinearForm(a * a * a, Nuuu1, 3 * a * a * b, Nuuv1, 3 * a * b * b, Nuvv1);
+    d3ns1_s += b * b * b * Nvvv1;
+
+    // Spatial v = ndotns·nplan - nsurf and its directional derivatives
+    gp_Vec v0_1, v0s_1, v0ss_1, v0sss_1;
+    v0_1.SetLinearForm(ndotns1_loc, np, -1.0, ns1);
+    v0s_1.SetLinearForm(np.Dot(dns1_s), np, -1.0, dns1_s);
+    v0ss_1.SetLinearForm(np.Dot(d2ns1_s), np, -1.0, d2ns1_s);
+    v0sss_1.SetLinearForm(np.Dot(d3ns1_s), np, -1.0, d3ns1_s);
+
+    // Normalization chain: f, f_s, f_ss, f_sss
+    Standard_Real DPrimS1 = ncrossns1_loc.Dot(np.Crossed(dns1_s));
+    Standard_Real DSecnS1 = np.Crossed(dns1_s).SquareMagnitude()
+                   + ncrossns1_loc.Dot(np.Crossed(d2ns1_s));
+    Standard_Real DTertS1 = 3.0 * np.Crossed(dns1_s).Dot(np.Crossed(d2ns1_s))
+                   + ncrossns1_loc.Dot(np.Crossed(d3ns1_s));
+    Standard_Real f1_s   = -DPrimS1 * cube1;
+    Standard_Real f1_ss  = (3.0 * DPrimS1 * DPrimS1 * carre1 - DSecnS1) * cube1;
+    Standard_Real f1_sss = -(15.0 * DPrimS1 * DPrimS1 * DPrimS1 * carre1 * carre1
+                    - 9.0 * DPrimS1 * DSecnS1 * carre1 + DTertS1) * cube1;
+
+    // d³n1/ds³ (third spatial directional derivative of normalized normal)
+    gp_Vec d3n_ds3_1;
+    d3n_ds3_1.SetLinearForm(f1_sss, v0_1, 3.0 * f1_ss, v0s_1, 3.0 * f1_s, v0ss_1);
+    d3n_ds3_1 += f1 * v0sss_1;
+
+    // t-derivatives of f and v (for mixed terms)
+    Standard_Real DPrimT1 = ncrossns1_loc.Dot(dnp.Crossed(ns1));
+    Standard_Real DSecnT1 = dnp.Crossed(ns1).SquareMagnitude()
+                   + ncrossns1_loc.Dot(d2np.Crossed(ns1));
+    Standard_Real fp1  = -DPrimT1 * cube1;
+    Standard_Real fpp1 = (3.0 * DPrimT1 * DPrimT1 * carre1 - DSecnT1) * cube1;
+
+    Standard_Real p1_1 = dnp.Dot(ns1), p2_1 = d2np.Dot(ns1);
+    gp_Vec v1_1, v1s_1, v1ss_1;
+    v1_1.SetLinearForm(p1_1, np, ndotns1_loc, dnp);
+    v1s_1.SetLinearForm(dnp.Dot(dns1_s), np, np.Dot(dns1_s), dnp);
+    v1ss_1.SetLinearForm(dnp.Dot(d2ns1_s), np, np.Dot(d2ns1_s), dnp);
+
+    gp_Vec v2_1, v2s_1;
+    v2_1.SetLinearForm(p2_1, np, 2 * p1_1, dnp, ndotns1_loc, d2np);
+    v2s_1.SetLinearForm(d2np.Dot(dns1_s), np, 2 * dnp.Dot(dns1_s), dnp);
+    v2s_1 += np.Dot(dns1_s) * d2np;
+
+    // Spatial directional derivatives of f_t and f_tt
+    Standard_Real dDPrimT1_ds = np.Crossed(dns1_s).Dot(dnp.Crossed(ns1))
+                       + ncrossns1_loc.Dot(dnp.Crossed(dns1_s));
+    Standard_Real fp1_s = -dDPrimT1_ds * cube1 + 3.0 * DPrimT1 * DPrimS1 * carre1 * cube1;
+
+    Standard_Real d2DPrimT1_ds2 = np.Crossed(d2ns1_s).Dot(dnp.Crossed(ns1))
+                         + 2.0 * np.Crossed(dns1_s).Dot(dnp.Crossed(dns1_s))
+                         + ncrossns1_loc.Dot(dnp.Crossed(d2ns1_s));
+    Standard_Real fp1_ss = -d2DPrimT1_ds2 * cube1 - 6.0 * dDPrimT1_ds * carre1 * f1_s
+                  - DPrimT1 * (6.0 * f1 * f1_s * f1_s + 3.0 * carre1 * f1_ss);
+
+    Standard_Real dDSecnT1_ds = 2.0 * dnp.Crossed(ns1).Dot(dnp.Crossed(dns1_s))
+                       + np.Crossed(dns1_s).Dot(d2np.Crossed(ns1))
+                       + ncrossns1_loc.Dot(d2np.Crossed(dns1_s));
+    Standard_Real fpp1_s = (6.0 * DPrimT1 * dDPrimT1_ds * carre1
+                   + 6.0 * DPrimT1 * DPrimT1 * f1 * f1_s - dDSecnT1_ds) * cube1
+                  + (3.0 * DPrimT1 * DPrimT1 * carre1 - DSecnT1) * 3.0 * carre1 * f1_s;
+
+    // Mixed directional derivatives of normalized normal
+    // d²(dn_t)/ds² = fp_ss*v0 + 2*fp_s*v0_s + fp*v0_ss + f_ss*v1 + 2*f_s*v1_s + f*v1_ss
+    gp_Vec d2nt_ds2_1;
+    d2nt_ds2_1.SetLinearForm(fp1_ss, v0_1, 2.0 * fp1_s, v0s_1, fp1, v0ss_1);
+    tempbis.SetLinearForm(f1_ss, v1_1, 2.0 * f1_s, v1s_1, f1, v1ss_1);
+    d2nt_ds2_1 += tempbis;
+
+    // d(d²n_t²)/ds = fpp_s*v0 + fpp*v0_s + 2*fp_s*v1 + 2*fp*v1_s + f_s*v2 + f*v2_s
+    gp_Vec dnttt_ds_1;
+    dnttt_ds_1.SetLinearForm(fpp1_s, v0_1, fpp1, v0s_1, 2.0 * fp1_s, v1_1);
+    tempbis.SetLinearForm(2.0 * fp1, v1s_1, f1_s, v2_1, f1, v2s_1);
+    dnttt_ds_1 += tempbis;
+
+    // --- Surface 2: same computation with (c, d) direction ---
+    Standard_Real f2 = invnorm2_loc, carre2 = f2 * f2, cube2 = carre2 * f2;
+
+    gp_Vec dns2_s;
+    dns2_s.SetLinearForm(c, dns1u2, d, dns1v2);
+
+    gp_Vec d2ns2u2_l, d2ns2uv2_l, d2ns2v2_l, d2ns2_s;
+    d2ns2u2_l.SetLinearForm(1, d3u2.Crossed(d1v2), 2, d2u2.Crossed(d2uv2), 1, d1u2.Crossed(d3uuv2));
+    d2ns2uv2_l = d3uuv2.Crossed(d1v2) + d2u2.Crossed(d2v2) + d1u2.Crossed(d3uvv2);
+    d2ns2v2_l.SetLinearForm(1, d1u2.Crossed(d3v2), 2, d2uv2.Crossed(d2v2), 1, d3uvv2.Crossed(d1v2));
+    d2ns2_s.SetLinearForm(c * c, d2ns2u2_l, 2 * c * d, d2ns2uv2_l, d * d, d2ns2v2_l);
+
+    gp_Vec Nuuu2 = d4u2.Crossed(d1v2) + 3.0 * d3u2.Crossed(d2uv2)
+                 + 3.0 * d2u2.Crossed(d3uuv2) + d1u2.Crossed(d4uuuv2);
+    gp_Vec Nuuv2 = d4uuuv2.Crossed(d1v2) + d3u2.Crossed(d2v2) + d3uuv2.Crossed(d2uv2)
+                 + 2.0 * d2u2.Crossed(d3uvv2) + d1u2.Crossed(d4uuvv2);
+    gp_Vec Nuvv2 = d4uuvv2.Crossed(d1v2) + 2.0 * d3uuv2.Crossed(d2v2) + d2u2.Crossed(d3v2)
+                 + d2uv2.Crossed(d3uvv2) + d1u2.Crossed(d4uvvv2);
+    gp_Vec Nvvv2 = d4uvvv2.Crossed(d1v2) + 3.0 * d3uvv2.Crossed(d2v2)
+                 + 3.0 * d2uv2.Crossed(d3v2) + d1u2.Crossed(d4v2);
+    gp_Vec d3ns2_s;
+    d3ns2_s.SetLinearForm(c * c * c, Nuuu2, 3 * c * c * d, Nuuv2, 3 * c * d * d, Nuvv2);
+    d3ns2_s += d * d * d * Nvvv2;
+
+    gp_Vec v0_2, v0s_2, v0ss_2, v0sss_2;
+    v0_2.SetLinearForm(ndotns2_loc, np, -1.0, ns2);
+    v0s_2.SetLinearForm(np.Dot(dns2_s), np, -1.0, dns2_s);
+    v0ss_2.SetLinearForm(np.Dot(d2ns2_s), np, -1.0, d2ns2_s);
+    v0sss_2.SetLinearForm(np.Dot(d3ns2_s), np, -1.0, d3ns2_s);
+
+    Standard_Real DPrimS2 = ncrossns2_loc.Dot(np.Crossed(dns2_s));
+    Standard_Real DSecnS2 = np.Crossed(dns2_s).SquareMagnitude()
+                   + ncrossns2_loc.Dot(np.Crossed(d2ns2_s));
+    Standard_Real DTertS2 = 3.0 * np.Crossed(dns2_s).Dot(np.Crossed(d2ns2_s))
+                   + ncrossns2_loc.Dot(np.Crossed(d3ns2_s));
+    Standard_Real f2_s   = -DPrimS2 * cube2;
+    Standard_Real f2_ss  = (3.0 * DPrimS2 * DPrimS2 * carre2 - DSecnS2) * cube2;
+    Standard_Real f2_sss = -(15.0 * DPrimS2 * DPrimS2 * DPrimS2 * carre2 * carre2
+                    - 9.0 * DPrimS2 * DSecnS2 * carre2 + DTertS2) * cube2;
+
+    gp_Vec d3n_ds3_2;
+    d3n_ds3_2.SetLinearForm(f2_sss, v0_2, 3.0 * f2_ss, v0s_2, 3.0 * f2_s, v0ss_2);
+    d3n_ds3_2 += f2 * v0sss_2;
+
+    Standard_Real DPrimT2 = ncrossns2_loc.Dot(dnp.Crossed(ns2));
+    Standard_Real DSecnT2 = dnp.Crossed(ns2).SquareMagnitude()
+                   + ncrossns2_loc.Dot(d2np.Crossed(ns2));
+    Standard_Real fp2  = -DPrimT2 * cube2;
+    Standard_Real fpp2 = (3.0 * DPrimT2 * DPrimT2 * carre2 - DSecnT2) * cube2;
+
+    Standard_Real p1_2 = dnp.Dot(ns2), p2_2 = d2np.Dot(ns2);
+    gp_Vec v1_2, v1s_2, v1ss_2;
+    v1_2.SetLinearForm(p1_2, np, ndotns2_loc, dnp);
+    v1s_2.SetLinearForm(dnp.Dot(dns2_s), np, np.Dot(dns2_s), dnp);
+    v1ss_2.SetLinearForm(dnp.Dot(d2ns2_s), np, np.Dot(d2ns2_s), dnp);
+
+    gp_Vec v2_2, v2s_2;
+    v2_2.SetLinearForm(p2_2, np, 2 * p1_2, dnp, ndotns2_loc, d2np);
+    v2s_2.SetLinearForm(d2np.Dot(dns2_s), np, 2 * dnp.Dot(dns2_s), dnp);
+    v2s_2 += np.Dot(dns2_s) * d2np;
+
+    Standard_Real dDPrimT2_ds = np.Crossed(dns2_s).Dot(dnp.Crossed(ns2))
+                       + ncrossns2_loc.Dot(dnp.Crossed(dns2_s));
+    Standard_Real fp2_s = -dDPrimT2_ds * cube2 + 3.0 * DPrimT2 * DPrimS2 * carre2 * cube2;
+
+    Standard_Real d2DPrimT2_ds2 = np.Crossed(d2ns2_s).Dot(dnp.Crossed(ns2))
+                         + 2.0 * np.Crossed(dns2_s).Dot(dnp.Crossed(dns2_s))
+                         + ncrossns2_loc.Dot(dnp.Crossed(d2ns2_s));
+    Standard_Real fp2_ss = -d2DPrimT2_ds2 * cube2 - 6.0 * dDPrimT2_ds * carre2 * f2_s
+                  - DPrimT2 * (6.0 * f2 * f2_s * f2_s + 3.0 * carre2 * f2_ss);
+
+    Standard_Real dDSecnT2_ds = 2.0 * dnp.Crossed(ns2).Dot(dnp.Crossed(dns2_s))
+                       + np.Crossed(dns2_s).Dot(d2np.Crossed(ns2))
+                       + ncrossns2_loc.Dot(d2np.Crossed(dns2_s));
+    Standard_Real fpp2_s = (6.0 * DPrimT2 * dDPrimT2_ds * carre2
+                   + 6.0 * DPrimT2 * DPrimT2 * f2 * f2_s - dDSecnT2_ds) * cube2
+                  + (3.0 * DPrimT2 * DPrimT2 * carre2 - DSecnT2) * 3.0 * carre2 * f2_s;
+
+    gp_Vec d2nt_ds2_2;
+    d2nt_ds2_2.SetLinearForm(fp2_ss, v0_2, 2.0 * fp2_s, v0s_2, fp2, v0ss_2);
+    tempbis.SetLinearForm(f2_ss, v1_2, 2.0 * f2_s, v1s_2, f2, v1ss_2);
+    d2nt_ds2_2 += tempbis;
+
+    gp_Vec dnttt_ds_2;
+    dnttt_ds_2.SetLinearForm(fpp2_s, v0_2, fpp2, v0s_2, 2.0 * fp2_s, v1_2);
+    tempbis.SetLinearForm(2.0 * fp2, v1s_2, f2_s, v2_2, f2, v2s_2);
+    dnttt_ds_2 += tempbis;
+
+    // --- Assemble RHS for X''' equation ---
+    // Surface point third/second directional derivatives
+    gp_Vec d3S1_ds3, d3S2_ds3, d2S1_ds2, d2S2_ds2;
+    d3S1_ds3.SetLinearForm(a * a * a, d3u1, 3 * a * a * b, d3uuv1, 3 * a * b * b, d3uvv1);
+    d3S1_ds3 += b * b * b * d3v1;
+    d3S2_ds3.SetLinearForm(c * c * c, d3u2, 3 * c * c * d, d3uuv2, 3 * c * d * d, d3uvv2);
+    d3S2_ds3 += d * d * d * d3v2;
+    d2S1_ds2.SetLinearForm(a * a, d2u1, 2 * a * b, d2uv1, b * b, d2v1);
+    d2S2_ds2.SetLinearForm(c * c, d2u2, 2 * c * d, d2uv2, d * d, d2v2);
+
+    math_Vector rhs(1, 4);
+    // E(1) contributions: nplan·pts terms only
+    rhs(1) = D3EDT3(1)
+           + 3.0 * d2np.Dot(tg1 + tg2) / 2.0                 // D3EDXDT2 · X'
+           + 3.0 * dnp.Dot(d2S1_ds2 + d2S2_ds2) / 2.0        // D3EDX2DT(X',X')
+           + np.Dot(d3S1_ds3 + d3S2_ds3) / 2.0;              // D3EDX3(X',X',X')
+
+    // E(2-4) contributions: ray·n + pts terms
+    gp_Vec E24_rhs;
+    // D3EDT3 already stored
+    // D3EDXDT2·X' = ray1·dnttt_ds_1 - ray2·dnttt_ds_2
+    // D3EDX2DT(X',X') = ray1·d2nt_ds2_1 - ray2·d2nt_ds2_2
+    // D3EDX3(X',X',X') = ray1·d3n_ds3_1 + d3S1 - ray2·d3n_ds3_2 - d3S2
+    E24_rhs.SetLinearForm(3.0 * ray1, dnttt_ds_1, -3.0 * ray2, dnttt_ds_2,
+                          3.0 * ray1, d2nt_ds2_1);
+    E24_rhs += -3.0 * ray2 * d2nt_ds2_2;
+    E24_rhs += ray1 * d3n_ds3_1 + d3S1_ds3 - ray2 * d3n_ds3_2 - d3S2_ds3;
+
+    rhs(2) = D3EDT3(2) + E24_rhs.X();
+    rhs(3) = D3EDT3(3) + E24_rhs.Y();
+    rhs(4) = D3EDT3(4) + E24_rhs.Z();
+
+    // Add D2EDX2(X', X'') = D2DXdSdt · secmember
+    // and D2EDXDT · secmember
+    math_Vector D2XX_XpXpp(1, 4), D2Xt_Xpp(1, 4);
+    for (Standard_Integer i = 1; i <= 4; i++)
+    {
+      D2XX_XpXpp(i) = 0;
+      D2Xt_Xpp(i)   = 0;
+      for (Standard_Integer k = 1; k <= 4; k++)
+      {
+        D2XX_XpXpp(i) += D2DXdSdt(i, k) * secmember(k);
+        D2Xt_Xpp(i)   += D2EDXDT(i, k) * secmember(k);
+      }
+      rhs(i) += 3.0 * D2XX_XpXpp(i) + 3.0 * D2Xt_Xpp(i);
+    }
+
+    // Solve DEDX · trdmember = -rhs for X'''
+    trdmember = -rhs;
+    math_Gauss ResolD3(DEDX, 1.e-9);
+    if (ResolD3.IsDone())
+    {
+      ResolD3.Solve(trdmember);
+    }
+    else
+    {
+      math_SVD SingD3(DEDX);
+      SingD3.Solve(-rhs, trdmember, 1.e-6);
+    }
+
+    // --- Compute d2tg1, d2tg2 (third total derivative of surface point) ---
+    // d³S/dt³ = X'''·∇S + 3·(X''⊗X')·∇²S + X'³·∇³S
+    temp.SetLinearForm(secmember(1) * a, d2u1,
+                       (secmember(1) * b + secmember(2) * a), d2uv1,
+                       secmember(2) * b, d2v1);
+    d2tg1.SetLinearForm(trdmember(1), d1u1, trdmember(2), d1v1, 3.0, temp);
+    d2tg1 += d3S1_ds3;
+
+    temp.SetLinearForm(secmember(3) * c, d2u2,
+                       (secmember(3) * d + secmember(4) * c), d2uv2,
+                       secmember(4) * d, d2v2);
+    d2tg2.SetLinearForm(trdmember(3), d1u2, trdmember(4), d1v2, 3.0, temp);
+    d2tg2 += d3S2_ds3;
+
+    // --- Compute d3norm1w, d3norm2w (third total derivative of normalized normal) ---
+    // d³n/dt³ = X'''·∂n/∂X + 3·(X''⊗X')·∂²n/∂X² + 3·X''·∂²n/∂X∂t
+    //         + X'³·∂³n/∂X³ + 3·X'²·∂³n/∂X²∂t + 3·X'·∂³n/∂X∂t² + ∂³n/∂t³
+    // Surface 1:
+    d3norm1w.SetLinearForm(trdmember(1), dndu1, trdmember(2), dndv1);
+    temp.SetLinearForm(secmember(1) * a, d2ndu1,
+                       (secmember(1) * b + secmember(2) * a), d2nduv1,
+                       secmember(2) * b, d2ndv1);
+    d3norm1w += 3.0 * temp;
+    tempbis.SetLinearForm(secmember(1), d2ndtu1, secmember(2), d2ndtv1);
+    d3norm1w += 3.0 * tempbis;
+    d3norm1w += d3n_ds3_1;
+    d3norm1w += 3.0 * d2nt_ds2_1;
+    d3norm1w += 3.0 * dnttt_ds_1;
+    d3norm1w += d3n1w;
+
+    // Surface 2:
+    d3norm2w.SetLinearForm(trdmember(3), dndu2, trdmember(4), dndv2);
+    temp.SetLinearForm(secmember(3) * c, d2ndu2,
+                       (secmember(3) * d + secmember(4) * c), d2nduv2,
+                       secmember(4) * d, d2ndv2);
+    d3norm2w += 3.0 * temp;
+    tempbis.SetLinearForm(secmember(3), d2ndtu2, secmember(4), d2ndtv2);
+    d3norm2w += 3.0 * tempbis;
+    d3norm2w += d3n_ds3_2;
+    d3norm2w += 3.0 * d2nt_ds2_2;
+    d3norm2w += 3.0 * dnttt_ds_2;
+    d3norm2w += d3n2w;
+  }
+
+  // Tops 2d
+  Poles2d(Poles2d.Lower()).SetCoord(X(1), X(2));
+  Poles2d(Poles2d.Upper()).SetCoord(X(3), X(4));
+  if (!istgt)
+  {
+    DPoles2d(Poles2d.Lower()).SetCoord(sol(1), sol(2));
+    DPoles2d(Poles2d.Upper()).SetCoord(sol(3), sol(4));
+    D2Poles2d(Poles2d.Lower()).SetCoord(secmember(1), secmember(2));
+    D2Poles2d(Poles2d.Upper()).SetCoord(secmember(3), secmember(4));
+    D3Poles2d(Poles2d.Lower()).SetCoord(trdmember(1), trdmember(2));
+    D3Poles2d(Poles2d.Upper()).SetCoord(trdmember(3), trdmember(4));
+  }
+
+  // linear case
+  if (mySShape == BlendFunc_Linear)
+  {
+    Poles(low)   = pts1;
+    Poles(upp)   = pts2;
+    Weights(low) = 1.0;
+    Weights(upp) = 1.0;
+    if (!istgt)
+    {
+      DPoles(low)    = tg1;
+      DPoles(upp)    = tg2;
+      D2Poles(low)   = dtg1;
+      D2Poles(upp)   = dtg2;
+      D3Poles(low)   = d2tg1;
+      D3Poles(upp)   = d2tg2;
+      DWeights(low)  = 0.0;
+      DWeights(upp)  = 0.0;
+      D2Weights(low) = 0.0;
+      D2Weights(upp) = 0.0;
+      D3Weights(low) = 0.0;
+      D3Weights(upp) = 0.0;
+    }
+    return (!istgt);
+  }
+
+  // Case of circle
+  norm1 = nplan.Crossed(ns1).Magnitude();
+  norm2 = nplan.Crossed(ns2).Magnitude();
+  if (norm1 < Eps) { norm1 = 1; }
+  if (norm2 < Eps) { norm2 = 1; }
+
+  ns1.SetLinearForm(nplan.Dot(ns1) / norm1, nplan, -1. / norm1, ns1);
+  ns2.SetLinearForm(nplan.Dot(ns2) / norm2, nplan, -1. / norm2, ns2);
+
+  Center.SetXYZ(pts1.XYZ() + ray1 * ns1.XYZ());
+  if (!istgt)
+  {
+    tgc.SetLinearForm(ray1, dnorm1w, tg1);
+    dtgc.SetLinearForm(ray1, d2norm1w, dtg1);
+    d2tgc.SetLinearForm(ray1, d3norm1w, d2tg1);
+  }
+
+  if (ray1 > 0.)
+  {
+    ns1.Reverse();
+    if (!istgt) { dnorm1w.Reverse(); d2norm1w.Reverse(); d3norm1w.Reverse(); }
+  }
+  if (ray2 > 0.)
+  {
+    ns2.Reverse();
+    if (!istgt) { dnorm2w.Reverse(); d2norm2w.Reverse(); d3norm2w.Reverse(); }
+  }
+  if (choix % 2 != 0)
+  {
+    np.Reverse(); dnp.Reverse(); d2np.Reverse(); d3np.Reverse();
+  }
+
+  if (!istgt)
+  {
+    return GeomFill::GetCircle(myTConv,
+                               ns1, ns2,
+                               dnorm1w, dnorm2w,
+                               d2norm1w, d2norm2w,
+                               d3norm1w, d3norm2w,
+                               np, dnp, d2np, d3np,
+                               pts1, pts2,
+                               tg1, tg2,
+                               dtg1, dtg2,
+                               d2tg1, d2tg2,
+                               std::abs(ray1), 0, 0, 0,
+                               Center, tgc, dtgc, d2tgc,
+                               Poles, DPoles, D2Poles, D3Poles,
+                               Weights, DWeights, D2Weights, D3Weights);
+  }
+  else
+  {
+    GeomFill::GetCircle(myTConv, ns1, ns2, nplan, pts1, pts2,
+                        std::abs(ray1), Center, Poles, Weights);
+    return false;
   }
 }
 

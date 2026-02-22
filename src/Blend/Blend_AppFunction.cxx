@@ -17,6 +17,23 @@
 
 //=================================================================================================
 
+Standard_Boolean Blend_AppFunction::Section(const Blend_Point&,
+                                TColgp_Array1OfPnt&,
+                                TColgp_Array1OfVec&,
+                                TColgp_Array1OfVec&,
+                                TColgp_Array1OfVec&,
+                                TColgp_Array1OfPnt2d&,
+                                TColgp_Array1OfVec2d&,
+                                TColgp_Array1OfVec2d&,
+                                TColgp_Array1OfVec2d&,
+                                TColStd_Array1OfReal&,
+                                TColStd_Array1OfReal&,
+                                TColStd_Array1OfReal&,
+                                TColStd_Array1OfReal&)
+{
+  return false;
+}
+
 Standard_Real Blend_AppFunction::Parameter(const Blend_Point& P) const
 {
   return P.Parameter();

@@ -812,3 +812,298 @@ Standard_Boolean GeomFill::GetCircle(const Convert_ParameterisationType TConv,
       return Standard_True;
   }
 }
+
+//=================================================================================================
+
+Standard_Boolean GeomFill::GetCircle(const Convert_ParameterisationType TConv,
+                         const gp_Vec&                      ns1,
+                         const gp_Vec&                      ns2,
+                         const gp_Vec&                      dn1w,
+                         const gp_Vec&                      dn2w,
+                         const gp_Vec&                      d2n1w,
+                         const gp_Vec&                      d2n2w,
+                         const gp_Vec&                      d3n1w,
+                         const gp_Vec&                      d3n2w,
+                         const gp_Vec&                      nplan,
+                         const gp_Vec&                      dnplan,
+                         const gp_Vec&                      d2nplan,
+                         const gp_Vec&                      d3nplan,
+                         const gp_Pnt&                      pts1,
+                         const gp_Pnt&                      pts2,
+                         const gp_Vec&                      tang1,
+                         const gp_Vec&                      tang2,
+                         const gp_Vec&                      Dtang1,
+                         const gp_Vec&                      Dtang2,
+                         const gp_Vec&                      D2tang1,
+                         const gp_Vec&                      D2tang2,
+                         const Standard_Real                       Rayon,
+                         const Standard_Real                       DRayon,
+                         const Standard_Real                       D2Rayon,
+                         const Standard_Real                       D3Rayon,
+                         const gp_Pnt&                      Center,
+                         const gp_Vec&                      DCenter,
+                         const gp_Vec&                      D2Center,
+                         const gp_Vec&                      D3Center,
+                         TColgp_Array1OfPnt&        Poles,
+                         TColgp_Array1OfVec&        DPoles,
+                         TColgp_Array1OfVec&        D2Poles,
+                         TColgp_Array1OfVec&        D3Poles,
+                         TColStd_Array1OfReal&        Weights,
+                         TColStd_Array1OfReal&        DWeights,
+                         TColStd_Array1OfReal&        D2Weights,
+                         TColStd_Array1OfReal&        D3Weights)
+{
+  Standard_Real Cosa, Sina, Cosas2, Sinas2;
+  Standard_Real Angle, DAngle, D2Angle, D3Angle_val, Alpha;
+  Standard_Real lambda, Dlambda, D2lambda, D3lambda;
+  gp_Vec np2, dnp2, d2np2, d3np2;
+  Standard_Integer    i, jj;
+  Standard_Integer    NbSpan = (Poles.Length() - 1) / 2;
+  Standard_Integer    low    = Poles.Lower();
+  Standard_Integer    upp    = Poles.Upper();
+
+  Cosa = ns1.Dot(ns2);
+  Sina = nplan.Dot(ns1.Crossed(ns2));
+
+  if (Cosa < -1.)
+  {
+    Cosa = -1;
+    Sina = 0;
+  }
+  if (Cosa > 1.)
+  {
+    Cosa = 1;
+    Sina = 0;
+  }
+  Angle = std::acos(Cosa);
+  if (Sina < 0.)
+  {
+    if (Cosa > 0.)
+      Angle = -Angle;
+    else
+      Angle = 2. * M_PI - Angle;
+  }
+
+  // Compute DAngle, D2Angle, D3Angle using quotient rule recursion:
+  //   f = N/D,  f' = (N' - f*D')/D,  f'' = (N'' - 2*f'*D' - f*D'')/D
+  Standard_Real aux, Daux, D2aux;
+  if (std::abs(Sina) > std::abs(Cosa))
+  {
+    aux    = dn1w.Dot(ns2) + ns1.Dot(dn2w);
+    DAngle = -aux / Sina;
+
+    Daux = d2n1w.Dot(ns2) + 2 * dn1w.Dot(dn2w) + ns1.Dot(d2n2w);
+    Standard_Real DSina = dnplan.Dot(ns1.Crossed(ns2))
+                   + nplan.Dot(dn1w.Crossed(ns2) + ns1.Crossed(dn2w));
+    D2Angle = (-Daux - DAngle * DSina) / Sina;
+
+    D2aux = d3n1w.Dot(ns2) + 3 * d2n1w.Dot(dn2w) + 3 * dn1w.Dot(d2n2w) + ns1.Dot(d3n2w);
+    Standard_Real D2Sina =
+      d2nplan.Dot(ns1.Crossed(ns2))
+      + 2 * dnplan.Dot(dn1w.Crossed(ns2) + ns1.Crossed(dn2w))
+      + nplan.Dot(d2n1w.Crossed(ns2) + 2 * dn1w.Crossed(dn2w) + ns1.Crossed(d2n2w));
+    D3Angle_val = (-D2aux - 2 * D2Angle * DSina - DAngle * D2Sina) / Sina;
+  }
+  else
+  {
+    gp_Vec crossNs  = ns1.Crossed(ns2);
+    gp_Vec Dtemp_v  = dn1w.Crossed(ns2) + ns1.Crossed(dn2w);
+    Standard_Real num      = dnplan.Dot(crossNs) + nplan.Dot(Dtemp_v);
+    DAngle          = num / Cosa;
+
+    gp_Vec D2temp_v = d2n1w.Crossed(ns2) + 2 * dn1w.Crossed(dn2w) + ns1.Crossed(d2n2w);
+    Standard_Real Dnum     = d2nplan.Dot(crossNs) + 2 * dnplan.Dot(Dtemp_v) + nplan.Dot(D2temp_v);
+    Standard_Real DCosa    = -(dn1w.Dot(ns2) + ns1.Dot(dn2w));
+    D2Angle         = (Dnum - DAngle * DCosa) / Cosa;
+
+    gp_Vec D3temp_v =
+      d3n1w.Crossed(ns2) + 3 * d2n1w.Crossed(dn2w) + 3 * dn1w.Crossed(d2n2w) + ns1.Crossed(d3n2w);
+    Standard_Real D2num =
+      d3nplan.Dot(crossNs) + 3 * d2nplan.Dot(Dtemp_v) + 3 * dnplan.Dot(D2temp_v) + nplan.Dot(D3temp_v);
+    Standard_Real D2Cosa = -(d2n1w.Dot(ns2) + 2 * dn1w.Dot(dn2w) + ns1.Dot(d2n2w));
+    D3Angle_val   = (D2num - 2 * D2Angle * DCosa - DAngle * D2Cosa) / Cosa;
+  }
+
+  // Boundary values
+  Poles(low)   = pts1;
+  Poles(upp)   = pts2;
+  Weights(low) = 1;
+  Weights(upp) = 1;
+
+  DPoles(low)   = tang1;
+  DPoles(upp)   = tang2;
+  DWeights(low) = 0;
+  DWeights(upp) = 0;
+
+  D2Poles(low)   = Dtang1;
+  D2Poles(upp)   = Dtang2;
+  D2Weights(low) = 0;
+  D2Weights(upp) = 0;
+
+  D3Poles(low)   = D2tang1;
+  D3Poles(upp)   = D2tang2;
+  D3Weights(low) = 0;
+  D3Weights(upp) = 0;
+
+  switch (TConv)
+  {
+    case Convert_QuasiAngular: {
+      GeomFill_QuasiAngularConvertor QConvertor;
+      QConvertor.Init();
+      QConvertor.Section(pts1,
+                         tang1,
+                         Dtang1,
+                         D2tang1,
+                         Center,
+                         DCenter,
+                         D2Center,
+                         D3Center,
+                         nplan,
+                         dnplan,
+                         d2nplan,
+                         d3nplan,
+                         Angle,
+                         DAngle,
+                         D2Angle,
+                         D3Angle_val,
+                         Poles,
+                         DPoles,
+                         D2Poles,
+                         D3Poles,
+                         Weights,
+                         DWeights,
+                         D2Weights,
+                         D3Weights);
+      return true;
+    }
+    case Convert_Polynomial: {
+      GeomFill_PolynomialConvertor PConvertor;
+      PConvertor.Init();
+      PConvertor.Section(pts1,
+                         tang1,
+                         Dtang1,
+                         D2tang1,
+                         Center,
+                         DCenter,
+                         D2Center,
+                         D3Center,
+                         nplan,
+                         dnplan,
+                         d2nplan,
+                         d3nplan,
+                         Angle,
+                         DAngle,
+                         D2Angle,
+                         D3Angle_val,
+                         Poles,
+                         DPoles,
+                         D2Poles,
+                         D3Poles);
+      Weights.Init(1);
+      DWeights.Init(0);
+      D2Weights.Init(0);
+      D3Weights.Init(0);
+      return true;
+    }
+
+    default: {
+      np2   = nplan.Crossed(ns1);
+      dnp2  = dnplan.Crossed(ns1) + nplan.Crossed(dn1w);
+      d2np2 = d2nplan.Crossed(ns1) + 2 * dnplan.Crossed(dn1w) + nplan.Crossed(d2n1w);
+      d3np2 = d3nplan.Crossed(ns1) + 3 * d2nplan.Crossed(dn1w) + 3 * dnplan.Crossed(d2n1w)
+              + nplan.Crossed(d3n1w);
+
+      Alpha  = Angle / ((Standard_Real)(NbSpan));
+      Cosas2 = std::cos(Alpha / 2);
+      Sinas2 = std::sin(Alpha / 2);
+
+      // Interior even poles
+      for (i = 1, jj = low + 2; i <= NbSpan - 1; i++, jj += 2)
+      {
+        Standard_Real u   = ((Standard_Real)(i)) / ((Standard_Real)(NbSpan));
+        Standard_Real Da  = u * DAngle;
+        Standard_Real D2a = u * D2Angle;
+        Standard_Real D3a = u * D3Angle_val;
+
+        lambda     = ((Standard_Real)(i)) * Alpha;
+        Standard_Real c   = std::cos(lambda);
+        Standard_Real s   = std::sin(lambda);
+
+        Standard_Real Dc  = -s * Da;
+        Standard_Real D2c = -c * Da * Da - s * D2a;
+        Standard_Real D3c = s * Da * Da * Da - 3 * c * Da * D2a - s * D3a;
+        Standard_Real Ds  = c * Da;
+        Standard_Real D2s = -s * Da * Da + c * D2a;
+        Standard_Real D3s = -c * Da * Da * Da - 3 * s * Da * D2a + c * D3a;
+
+        gp_Vec T, DT, D2T, D3T;
+        T.SetLinearForm(c - 1, ns1, s, np2);
+        DT.SetLinearForm(Dc, ns1, (c - 1), dn1w, Ds, np2);
+        DT += s * dnp2;
+        D2T.SetLinearForm(D2c, ns1, 2 * Dc, dn1w, (c - 1), d2n1w);
+        D2T += D2s * np2 + 2 * Ds * dnp2 + s * d2np2;
+        D3T.SetLinearForm(D3c, ns1, 3 * D2c, dn1w, 3 * Dc, d2n1w);
+        D3T += (c - 1) * d3n1w + D3s * np2 + 3 * D2s * dnp2 + 3 * Ds * d2np2 + s * d3np2;
+
+        Poles(jj).SetXYZ(pts1.XYZ() + Rayon * T.XYZ());
+        DPoles(jj).SetLinearForm(DRayon, T, Rayon, DT, tang1);
+        D2Poles(jj).SetLinearForm(D2Rayon, T, 2 * DRayon, DT, Rayon, D2T);
+        D2Poles(jj) += Dtang1;
+        D3Poles(jj).SetLinearForm(D3Rayon, T, 3 * D2Rayon, DT, 3 * DRayon, D2T);
+        D3Poles(jj) += Rayon * D3T + D2tang1;
+      }
+
+      // Intermediate odd poles: P(jj+1) = Center + lam * Q
+      // lam = 1/(2*cos^2(beta)), beta = Alpha/2
+      Standard_Real g   = Cosas2;
+      Standard_Real Db  = DAngle / (2.0 * NbSpan);
+      Standard_Real D2b = D2Angle / (2.0 * NbSpan);
+      Standard_Real D3b = D3Angle_val / (2.0 * NbSpan);
+      Standard_Real Dg  = -Sinas2 * Db;
+      Standard_Real D2g = -Cosas2 * Db * Db - Sinas2 * D2b;
+      Standard_Real D3g = Sinas2 * Db * Db * Db - 3 * Cosas2 * Db * D2b - Sinas2 * D3b;
+      Standard_Real g3  = g * g * g;
+      Standard_Real g4  = g3 * g;
+      Standard_Real g5  = g4 * g;
+
+      lambda   = 1.0 / (2.0 * g * g);
+      Dlambda  = -Dg / g3;
+      D2lambda = -D2g / g3 + 3 * Dg * Dg / g4;
+      D3lambda = -D3g / g3 + 9 * Dg * D2g / g4 - 12 * Dg * Dg * Dg / g5;
+
+      for (i = 1, jj = low; i <= NbSpan; i++, jj += 2)
+      {
+        gp_Vec Q, DQ, D2Q, D3Q;
+        Q.SetXYZ(Poles(jj).XYZ() + Poles(jj + 2).XYZ() - 2. * Center.XYZ());
+        DQ.SetXYZ(DPoles(jj).XYZ() + DPoles(jj + 2).XYZ() - 2. * DCenter.XYZ());
+        D2Q.SetXYZ(D2Poles(jj).XYZ() + D2Poles(jj + 2).XYZ() - 2. * D2Center.XYZ());
+        D3Q.SetXYZ(D3Poles(jj).XYZ() + D3Poles(jj + 2).XYZ() - 2. * D3Center.XYZ());
+
+        Poles(jj + 1).SetXYZ(Center.XYZ() + lambda * Q.XYZ());
+        DPoles(jj + 1).SetLinearForm(Dlambda, Q, lambda, DQ, DCenter);
+        D2Poles(jj + 1).SetLinearForm(D2lambda, Q, 2 * Dlambda, DQ, lambda, D2Q);
+        D2Poles(jj + 1) += D2Center;
+        D3Poles(jj + 1).SetLinearForm(D3lambda, Q, 3 * D2lambda, DQ, 3 * Dlambda, D2Q);
+        D3Poles(jj + 1) += lambda * D3Q + D3Center;
+      }
+
+      // Weights
+      Standard_Real Dw  = -Sinas2 * Db;
+      Standard_Real D2w = -Cosas2 * Db * Db - Sinas2 * D2b;
+      Standard_Real D3w = Sinas2 * Db * Db * Db - 3 * Cosas2 * Db * D2b - Sinas2 * D3b;
+
+      for (i = low; i < upp; i += 2)
+      {
+        Weights(i)       = 1.;
+        Weights(i + 1)   = Cosas2;
+        DWeights(i)      = 0.;
+        DWeights(i + 1)  = Dw;
+        D2Weights(i)     = 0.;
+        D2Weights(i + 1) = D2w;
+        D3Weights(i)     = 0.;
+        D3Weights(i + 1) = D3w;
+      }
+    }
+      return true;
+  }
+}

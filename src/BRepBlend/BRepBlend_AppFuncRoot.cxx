@@ -165,6 +165,116 @@ Standard_Boolean BRepBlend_AppFuncRoot::D2(const Standard_Real Param,
   return Ok;
 }
 
+//================================================================================
+// Function: D3
+// Purpose : Calculation of the first, second, and third derivatives of the
+//           section corresponding to v = Param.
+//           First tries an analytic D3 via the blend function. If the blend
+//           function does not implement D3 (returns false), falls back to
+//           central finite differences of the analytic D2 section.
+//================================================================================
+Standard_Boolean BRepBlend_AppFuncRoot::D3(const Standard_Real Param,
+                               const Standard_Real First,
+                               const Standard_Real Last,
+                               TColgp_Array1OfPnt&   Poles,
+                               TColgp_Array1OfVec&   DPoles,
+                               TColgp_Array1OfVec&   D2Poles,
+                               TColgp_Array1OfVec&   D3Poles,
+                               TColgp_Array1OfPnt2d& Poles2d,
+                               TColgp_Array1OfVec2d& DPoles2d,
+                               TColgp_Array1OfVec2d& D2Poles2d,
+                               TColgp_Array1OfVec2d& D3Poles2d,
+                               TColStd_Array1OfReal&   Weigths,
+                               TColStd_Array1OfReal&   DWeigths,
+                               TColStd_Array1OfReal&   D2Weigths,
+                               TColStd_Array1OfReal&   D3Weigths)
+{
+  Standard_Boolean               Ok   = true;
+  Blend_AppFunction* Func = (Blend_AppFunction*)myFunc;
+
+  // Try analytic D3 first
+  Ok = SearchPoint(*Func, Param, myPnt);
+  if (Ok)
+  {
+    Ok = (*Func).Section(myPnt,
+                         Poles,
+                         DPoles,
+                         D2Poles,
+                         D3Poles,
+                         Poles2d,
+                         DPoles2d,
+                         D2Poles2d,
+                         D3Poles2d,
+                         Weigths,
+                         DWeigths,
+                         D2Weigths,
+                         D3Weigths);
+    if (Ok)
+      return true;
+  }
+
+  // Fall back to central finite differences of the D2 section.
+  // D3 ~= (D2(Param+h) - D2(Param-h)) / (2h)
+  const Standard_Real h = std::max(1.0e-7, std::abs(Param) * 1.0e-6);
+
+  const Standard_Integer pLow  = Poles.Lower();
+  const Standard_Integer pUpp  = Poles.Upper();
+  const Standard_Integer p2Low = Poles2d.Lower();
+  const Standard_Integer p2Upp = Poles2d.Upper();
+
+  // Temporary arrays for D2 at Param+h
+  TColgp_Array1OfPnt   Pp(pLow, pUpp);
+  TColgp_Array1OfVec   DPp(pLow, pUpp);
+  TColgp_Array1OfVec   D2Pp(pLow, pUpp);
+  TColgp_Array1OfPnt2d P2dp(p2Low, p2Upp);
+  TColgp_Array1OfVec2d DP2dp(p2Low, p2Upp);
+  TColgp_Array1OfVec2d D2P2dp(p2Low, p2Upp);
+  TColStd_Array1OfReal   Wp(pLow, pUpp);
+  TColStd_Array1OfReal   DWp(pLow, pUpp);
+  TColStd_Array1OfReal   D2Wp(pLow, pUpp);
+
+  // Temporary arrays for D2 at Param-h
+  TColgp_Array1OfPnt   Pm(pLow, pUpp);
+  TColgp_Array1OfVec   DPm(pLow, pUpp);
+  TColgp_Array1OfVec   D2Pm(pLow, pUpp);
+  TColgp_Array1OfPnt2d P2dm(p2Low, p2Upp);
+  TColgp_Array1OfVec2d DP2dm(p2Low, p2Upp);
+  TColgp_Array1OfVec2d D2P2dm(p2Low, p2Upp);
+  TColStd_Array1OfReal   Wm(pLow, pUpp);
+  TColStd_Array1OfReal   DWm(pLow, pUpp);
+  TColStd_Array1OfReal   D2Wm(pLow, pUpp);
+
+  // Evaluate D2 at Param+h
+  Ok = D2(Param + h, First, Last, Pp, DPp, D2Pp, P2dp, DP2dp, D2P2dp, Wp, DWp, D2Wp);
+  if (!Ok)
+    return false;
+
+  // Evaluate D2 at Param-h
+  Ok = D2(Param - h, First, Last, Pm, DPm, D2Pm, P2dm, DP2dm, D2P2dm, Wm, DWm, D2Wm);
+  if (!Ok)
+    return false;
+
+  // Evaluate D2 at Param (for the actual D0, D1, D2 values)
+  Ok = D2(Param, First, Last, Poles, DPoles, D2Poles, Poles2d, DPoles2d, D2Poles2d, Weigths, DWeigths,
+          D2Weigths);
+  if (!Ok)
+    return false;
+
+  // Compute D3 by central finite differences of D2
+  const Standard_Real inv2h = 1.0 / (2.0 * h);
+  for (Standard_Integer i = pLow; i <= pUpp; i++)
+  {
+    D3Poles(i).SetXYZ((D2Pp(i).XYZ() - D2Pm(i).XYZ()) * inv2h);
+    D3Weigths(i) = (D2Wp(i) - D2Wm(i)) * inv2h;
+  }
+  for (Standard_Integer i = p2Low; i <= p2Upp; i++)
+  {
+    D3Poles2d(i).SetXY((D2P2dp(i).XY() - D2P2dm(i).XY()) * inv2h);
+  }
+
+  return true;
+}
+
 Standard_Integer BRepBlend_AppFuncRoot::Nb2dCurves() const
 {
   Blend_AppFunction* Func = (Blend_AppFunction*)myFunc;

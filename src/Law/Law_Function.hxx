@@ -59,6 +59,15 @@ public:
                                   Standard_Real&      D,
                                   Standard_Real&      D2) = 0;
 
+  //! Returns the value, first, second, and third derivatives
+  //! at parameter X.
+  //! Default implementation uses central finite differences of D2.
+  Standard_EXPORT virtual void D3(const Standard_Real X,
+                                  Standard_Real&      F,
+                                  Standard_Real&      D,
+                                  Standard_Real&      D2,
+                                  Standard_Real&      D3);
+
   //! Returns a  law equivalent of  <me>  between
   //! parameters <First>  and <Last>. <Tol>  is used  to
   //! test for 3d points confusion.

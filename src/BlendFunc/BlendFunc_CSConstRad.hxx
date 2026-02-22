@@ -140,6 +140,21 @@ public:
                                                    TColStd_Array1OfReal& D2Weigths)
     Standard_OVERRIDE;
 
+  //! Used for C3 approximation
+  Standard_EXPORT Standard_Boolean Section(const Blend_Point&    P,
+                                           TColgp_Array1OfPnt&   Poles,
+                                           TColgp_Array1OfVec&   DPoles,
+                                           TColgp_Array1OfVec&   D2Poles,
+                                           TColgp_Array1OfVec&   D3Poles,
+                                           TColgp_Array1OfPnt2d& Poles2d,
+                                           TColgp_Array1OfVec2d& DPoles2d,
+                                           TColgp_Array1OfVec2d& D2Poles2d,
+                                           TColgp_Array1OfVec2d& D3Poles2d,
+                                           TColStd_Array1OfReal& Weigths,
+                                           TColStd_Array1OfReal& DWeigths,
+                                           TColStd_Array1OfReal& D2Weigths,
+                                           TColStd_Array1OfReal& D3Weigths) Standard_OVERRIDE;
+
   Standard_EXPORT Standard_Boolean GetSection(const Standard_Real Param,
                                               const Standard_Real U,
                                               const Standard_Real V,

@@ -66,6 +66,12 @@ public:
                           Standard_Real&      D,
                           Standard_Real&      D2) Standard_OVERRIDE;
 
+  Standard_EXPORT void D3(const Standard_Real X,
+                          Standard_Real&      F,
+                          Standard_Real&      D,
+                          Standard_Real&      D2,
+                          Standard_Real&      D3) Standard_OVERRIDE;
+
   //! Returns a  law equivalent of  <me>  between
   //! parameters <First>  and <Last>. <Tol>  is used  to
   //! test for 3d points confusion.

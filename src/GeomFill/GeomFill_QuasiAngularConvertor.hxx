@@ -81,6 +81,31 @@ public:
                                TColStd_Array1OfReal& DWeights,
                                TColStd_Array1OfReal& D2Weights);
 
+  Standard_EXPORT void Section(const gp_Pnt&         FirstPnt,
+                               const gp_Vec&         DFirstPnt,
+                               const gp_Vec&         D2FirstPnt,
+                               const gp_Vec&         D3FirstPnt,
+                               const gp_Pnt&         Center,
+                               const gp_Vec&         DCenter,
+                               const gp_Vec&         D2Center,
+                               const gp_Vec&         D3Center,
+                               const gp_Vec&         Dir,
+                               const gp_Vec&         DDir,
+                               const gp_Vec&         D2Dir,
+                               const gp_Vec&         D3Dir,
+                               const Standard_Real   Angle,
+                               const Standard_Real   DAngle,
+                               const Standard_Real   D2Angle,
+                               const Standard_Real   D3Angle,
+                               TColgp_Array1OfPnt&   Poles,
+                               TColgp_Array1OfVec&   DPoles,
+                               TColgp_Array1OfVec&   D2Poles,
+                               TColgp_Array1OfVec&   D3Poles,
+                               TColStd_Array1OfReal& Weights,
+                               TColStd_Array1OfReal& DWeights,
+                               TColStd_Array1OfReal& D2Weights,
+                               TColStd_Array1OfReal& D3Weights);
+
 protected:
 private:
   Standard_Boolean myinit;

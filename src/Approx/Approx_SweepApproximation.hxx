@@ -194,6 +194,11 @@ private:
                                       const Standard_Real Last,
                                       Standard_Real&      Result);
 
+  Standard_EXPORT Standard_Boolean D3(const Standard_Real Param,
+                                      const Standard_Real First,
+                                      const Standard_Real Last,
+                                      Standard_Real&      Result);
+
   Handle(Approx_SweepFunction)     myFunc;
   Standard_Boolean                 done;
   Standard_Integer                 Num1DSS;
@@ -225,10 +230,13 @@ private:
   Handle(TColStd_HArray1OfReal)    myWeigths;
   Handle(TColgp_HArray1OfVec)      myDPoles;
   Handle(TColgp_HArray1OfVec)      myD2Poles;
+  Handle(TColgp_HArray1OfVec)      myD3Poles;
   Handle(TColgp_HArray1OfVec2d)    myDPoles2d;
   Handle(TColgp_HArray1OfVec2d)    myD2Poles2d;
+  Handle(TColgp_HArray1OfVec2d)    myD3Poles2d;
   Handle(TColStd_HArray1OfReal)    myDWeigths;
   Handle(TColStd_HArray1OfReal)    myD2Weigths;
+  Handle(TColStd_HArray1OfReal)    myD3Weigths;
   Standard_Integer                 myOrder;
   Standard_Real                    myParam;
   Standard_Real                    first;

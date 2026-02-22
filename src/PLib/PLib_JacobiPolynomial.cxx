@@ -48,6 +48,9 @@ PLib_JacobiPolynomial::PLib_JacobiPolynomial(const Standard_Integer WorkDegree,
     case GeomAbs_C2:
       myNivConstr = 2;
       break;
+    case GeomAbs_C3:
+      myNivConstr = 3;
+      break;
     default:
       throw Standard_ConstructionError("Invalid ConstraintOrder");
   }
@@ -99,6 +102,9 @@ void PLib_JacobiPolynomial::Weights(const Standard_Integer NbGaussPoints,
     case 2:
       pdb = WeightsDB_C2;
       break;
+    case 3:
+      pdb = WeightsDB_C3;
+      break;
   }
   Standard_Integer infdg = 2 * (myNivConstr + 1);
   if (NbGaussPoints > NDEG8)
@@ -142,6 +148,9 @@ void PLib_JacobiPolynomial::Weights(const Standard_Integer NbGaussPoints,
       case 2:
         pdb0 = WeightsDB0_C2;
         break;
+      case 3:
+        pdb0 = WeightsDB0_C3;
+        break;
     }
 
     if (NbGaussPoints > NDEG15)
@@ -179,6 +188,9 @@ void PLib_JacobiPolynomial::MaxValue(TColStd_Array1OfReal& TabMax) const
       break;
     case 2:
       pdb = MaxValuesDB_C2;
+      break;
+    case 3:
+      pdb = MaxValuesDB_C3;
       break;
   }
   for (Standard_Integer i = TabMax.Lower(); i <= TabMax.Upper(); i++)
@@ -315,6 +327,9 @@ void PLib_JacobiPolynomial::ToCoefficients(const Standard_Integer      Dimension
       break;
     case 2:
       pTr = &TransMatrix_C2[0][0];
+      break;
+    case 3:
+      pTr = &TransMatrix_C3[0][0];
       break;
   }
   // the conversation for even elements of JacCoeff
